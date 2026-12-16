@@ -1,0 +1,34 @@
+{
+  "Piano": {
+    "title": "Piano61",
+    "tagline": "Learn piano step by step, and turn songs into keys.",
+    "description": "Offline 61-key piano, guided beginner lessons, and an on-device song-to-keys studio. Installable PWA.",
+    "category": "Music",
+    "accent": "#3ccf9e",
+    "cover": "assets/projects/Piano/cover.webp",
+    "coverAlt": "Piano61 lesson screen with the Middle C key highlighted on a 61-key piano keyboard",
+    "screenshots": [
+      { "src": "assets/projects/Piano/songlab.webp", "alt": "Piano61 Song Lab showing a transcribed melody above the keyboard" },
+      { "src": "assets/projects/Piano/first-run.webp", "alt": "Piano61 first-run tour explaining how to find Middle C" }
+    ],
+    "tags": ["music-education", "piano", "pwa", "react", "typescript", "web-audio"],
+    "order": 1,
+    "featured": true
+  },
+  "Quintara": {
+    "title": "Quintara",
+    "tagline": "Build the line. Break the plan. Own the board.",
+    "description": "A browser-based strategy board game: cards meet position on a 10x10 board. Deterministic engine, AI opponents, and authoritative online multiplayer.",
+    "category": "Games",
+    "accent": "#d7ad62",
+    "cover": "assets/projects/Quintara/cover.webp",
+    "coverAlt": "Quintara home screen with the gold QUINTARA title and Quick Play, Play with Friends, Play AI and Local Game buttons",
+    "screenshots": [
+      { "src": "assets/projects/Quintara/game-board.webp", "alt": "Quintara game board: a 10 by 10 grid of cards with the player's hand below" },
+      { "src": "assets/projects/Quintara/online-lobby.webp", "alt": "Quintara online lobby with Quick Match, Private Room and Join a Room panels" }
+    ],
+    "tags": ["board-game", "browser-game", "multiplayer", "pwa", "strategy-game"],
+    "order": 2,
+    "featured": false
+  }
+}
