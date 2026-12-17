@@ -59,3 +59,7 @@ because of the network. Tests: `node --test tests/`.
 - `public/` is copied to the site root as is (favicon, social preview image, `robots.txt`). `brand/` holds the SVG
   sources for `public/og.png` and `public/apple-touch-icon.png`, rendered with
   `sips -s format png brand/og.svg --out public/og.png` (and likewise for the touch icon).
+
+## License
+
+The site code is [MIT](LICENSE). The screenshots in `assets/projects/` show other projects and stay under those projects' own terms.
