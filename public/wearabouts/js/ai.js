@@ -201,13 +201,13 @@
         try { const me = await window.GFServer.call('/v1/me', { creds: { url: c.url, code: c.key } }), old = window.GFServer.load(); window.GFServer.save({ url: c.url, code: c.key, name: me.name, sync: !!(old && old.sync && old.url === c.url && old.code === c.key) }); useServer(); } catch (e) { say(e.message); $('aisave').disabled = false; } return; }
       try { await complete(c, 'Reply with the single word: ready'); save(c); say('Connected.'); location.reload(); } catch (e) { say(e.code === 'rate_limited' ? 'The key works, or the account has no credit left: ' + e.message : e.message); $('aisave').disabled = false; }
     };
-    d.addEventListener('keydown', (ev) => ev.stopPropagation()); d.addEventListener('close', () => d.remove());
+    d.addEventListener('keydown', (ev) => ev.stopPropagation()); d.addEventListener('close', () => d.remove()); window.GFKeep(d);
     d.showModal();
   }
   document.addEventListener('click', (ev) => { const b = ev.target.closest && ev.target.closest('[data-ai]'); if (!b) return; ev.preventDefault(); ev.stopImmediatePropagation(); const m = document.getElementById('whomenu'); if (m) { m.remove(); document.getElementById('whobtn').setAttribute('aria-expanded', 'false'); } open(); }, true);
   /* "Open ChatGPT" carries the same message as the Claude link beside it. This runs before the page notes what was sent. */
   document.addEventListener('click', (ev) => { const a = ev.target.closest && ev.target.closest('[data-gpt]'), from = a && document.getElementById(a.dataset.gpt); if (from) a.href = 'https://chatgpt.com/?q=' + (from.getAttribute('href').split('?q=')[1] || ''); }, true);
-  if (cfg) document.addEventListener('DOMContentLoaded', () => { const b = document.getElementById('aibtn'); if (b) b.textContent = 'AI: ' + P[cfg.provider].name; });
+  if (cfg) document.addEventListener('DOMContentLoaded', () => { const b = document.getElementById('aibtn'); if (b) { b.textContent = 'AI: ' + P[cfg.provider].name; b.setAttribute('aria-label', b.textContent + ', change the AI settings'); } });
   window.addEventListener('load', back);
   window.GoFigureAI = { open, forget, useServer, name: cfg ? P[cfg.provider].name : '',
     leftServer: () => { if (cfg && cfg.provider === 'shared') { forget(); location.reload(); } },

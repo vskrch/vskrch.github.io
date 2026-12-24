@@ -99,12 +99,12 @@ body:not(.booting) #splash { display: none; }
 <canvas id="stage" role="img" aria-label="A picture of a figure in a grey room."></canvas>
 <div id="wait" role="status">Drawing the 3D figure…</div>
 <svg id="marks" aria-hidden="true"></svg>
-<div id="pager" role="group" aria-label="Outfits to try" hidden><button type="button" data-lookgo="-1" aria-label="Outfit before"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.6 2.2 3.8 6l3.8 3.8"/></svg></button><span id="pagert" aria-live="polite"></span><button type="button" data-lookgo="1" aria-label="Next outfit"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4.4 2.2 8.2 6 4.4 9.8"/></svg></button></div>
+<div id="pager" role="region" aria-label="Outfits to try" hidden><button type="button" data-lookgo="-1" aria-label="Outfit before"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.6 2.2 3.8 6l3.8 3.8"/></svg></button><span id="pagert" aria-live="polite"></span><button type="button" data-lookgo="1" aria-label="Next outfit"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4.4 2.2 8.2 6 4.4 9.8"/></svg></button></div>
 <div id="probe" aria-hidden="true" hidden><span class="ring"></span><span class="tag"><i></i><b></b></span></div>
-<div id="figtool" role="group" aria-label="Figure" hidden><span class="seg"><button type="button" data-sex="w" aria-pressed="true">Women</button><button type="button" data-sex="m" aria-pressed="false">Men</button></span><span class="seg" id="figview" hidden><button type="button" data-view="0" aria-pressed="false">Front</button><button type="button" data-view="1.5707963" aria-pressed="false">Side</button><button type="button" data-view="3.1415927" aria-pressed="false">Back</button><button type="button" data-spin aria-pressed="false">360°</button></span><span class="seg"><button type="button" data-tryon aria-label="My photo: try this outfit on your own photo">My photo</button><button type="button" data-face aria-label="My face: give the figure your face and your body">My face</button></span></div>
-<div id="cover"></div>
-<div id="dock"><button class="grip" id="grip" aria-controls="plate" aria-expanded="false" aria-label="Show the panel"><i></i></button><div id="dsubs"></div><div class="phead" id="dhead"></div></div>
-<div id="askdock"></div>
+<div id="figtool" role="region" aria-label="Figure" hidden><span class="seg"><button type="button" data-sex="w" aria-pressed="true">Women</button><button type="button" data-sex="m" aria-pressed="false">Men</button></span><span class="seg" id="figview" hidden><button type="button" data-view="0" aria-pressed="false">Front</button><button type="button" data-view="1.5707963" aria-pressed="false">Side</button><button type="button" data-view="3.1415927" aria-pressed="false">Back</button><button type="button" data-spin aria-pressed="false">360°</button></span><span class="seg"><button type="button" data-tryon aria-label="My photo: try this outfit on your own photo">My photo</button><button type="button" data-face aria-label="My face: give the figure your face and your body">My face</button></span></div>
+<div id="cover" role="region" aria-label="On the figure"></div>
+<div id="dock" role="region" aria-label="Panel"><button class="grip" id="grip" aria-controls="plate" aria-expanded="false" aria-label="Show the panel"><i></i></button><div id="dsubs"></div><div class="phead" id="dhead"></div></div>
+<div id="askdock" role="region" aria-label="Ask for an outfit"></div>
 <button class="grip" id="grip2" aria-controls="plate" aria-expanded="true" aria-label="Hide the panel"><i></i></button>
 <header id="top">
   <a class="wordmark" href="#closet">Wearabouts</a>
@@ -112,7 +112,7 @@ body:not(.booting) #splash { display: none; }
   <span class="sp"></span>
   <button class="who" id="whobtn" aria-haspopup="menu" aria-expanded="false"><span class="sw"></span><span class="t">Example</span><span class="car"></span></button>
   <button class="btn sm solid" id="hubbtn" data-hub hidden>Create my profile</button>
-  <button class="link" id="aibtn" data-ai aria-label="Connect an AI, or change the AI settings">Connect AI</button>
+  <button class="link" id="aibtn" data-ai aria-label="Connect AI: ChatGPT, Gemini, Muse and others">Connect AI</button>
   <button class="link" id="aboutbtn">About</button>
 </header>
 <main id="plate" aria-live="off"></main>

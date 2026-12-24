@@ -186,6 +186,13 @@ Plain HTML, CSS and JavaScript. No framework and no packages in the browser. The
 | [`server/`](../../server/) | Optional Cloudflare Worker: shared AI, limits, sync, MCP connector |
 | [`tests/`](../../tests/), [`server/test/`](../../server/test/) | Tests. The first run before every release |
 
+## Accessibility
+
+- Everything works with the keyboard. The focus is always visible, stays inside an open window, and goes back to the button that opened it. **Ctrl+Z** (or Cmd+Z) takes back the last change while its message shows.
+- A screen reader hears the outfit on the figure when it changes, and every short message. The 3D figure has a description in words.
+- Text has a contrast of at least 4.5 to 1. The page works at 320 pixels wide (400% zoom), with wider text spacing, with reduced motion, and in the high contrast mode of Windows.
+- Checked with axe-core for WCAG 2.2 A and AA on every screen, and by keyboard. Not yet tried with a real screen reader.
+
 ## Run and test it
 
 ```sh

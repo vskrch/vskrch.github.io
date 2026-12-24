@@ -46,13 +46,31 @@
   };
 
   /* one kind of box for the newer parts of the page */
+  /* A person who works with the keys keeps the place: when a button is drawn again, the same button gets the focus, and when a box closes, the button that opened it. */
+  const CAN = 'a[href], button:not(:disabled), input:not(:disabled):not([hidden]):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), summary, [tabindex="0"]';
+  const seen = (d, q) => [...d.querySelectorAll(q)].filter((e) => e.checkVisibility());
+  function mark(d, e) { const q = e.id ? '#' + CSS.escape(e.id) : e.tagName.toLowerCase() + [...e.attributes].filter((a) => /^data-/.test(a.name)).map((a) => '[' + a.name + '="' + CSS.escape(a.value) + '"]').join(''); return { q, i: seen(d, q).indexOf(e), n: seen(d, CAN).indexOf(e), text: /^(INPUT|TEXTAREA)$/.test(e.tagName) }; }
+  function put(d, m) { if (m.text && !matchMedia('(pointer: fine)').matches) return; const same = seen(d, m.q), all = seen(d, CAN), e = same[Math.min(m.i, same.length - 1)]; for (const x of [e, all[Math.min(m.n, all.length - 1)], d.querySelector('[data-close]')]) if (x) { x.focus(); if (document.activeElement === x) return; } }
+  const lost = () => { const a = document.activeElement; return !a || a === document.body || !a.isConnected; };
+  window.GFKeep = function (d, from) {
+    let last = null; const back = from || (document.activeElement !== document.body && document.activeElement) || null, menu = !!(back && back.closest && back.closest('#whomenu')); d._back = back;
+    d.addEventListener('focusin', (ev) => { if (ev.target !== d && !ev.target.closest('.slip')) last = d._last = mark(d, ev.target); });
+    new MutationObserver(() => { if (d.open && last && (lost() || document.activeElement === d)) put(d, last); }).observe(d, { childList: true, subtree: true });
+    d.addEventListener('close', () => setTimeout(() => { if (!lost() || document.querySelector('dialog[open]')) return; const e = back && back.isConnected && !menu ? back : document.getElementById('whobtn'); if (e) e.focus(); }, 0));
+  };
+  /* what a screen reader says: one place for all short messages. A box covers the page, so an open box has a place of its own. */
+  window.GFSay = function (text) {
+    if (!text) return; const d = [...document.querySelectorAll('dialog[open]')].pop() || document.body; let r = [...d.children].find((x) => x.classList.contains('gfsay')), wait = 0;
+    if (!r) { r = document.createElement('div'); r.className = 'sr gfsay'; r.setAttribute('role', 'log'); r.setAttribute('aria-live', 'polite'); d.appendChild(r); wait = 250; }
+    setTimeout(() => { const p = document.createElement('p'); p.textContent = text; r.appendChild(p); setTimeout(() => p.remove(), 12000); }, wait);
+  };
   window.GFBox = function (id, title, html) {
-    const old = document.getElementById(id); if (old) old.remove();
+    const old = document.getElementById(id), was = old && old.open ? { back: old._back, last: old._last } : null; if (old) old.remove();
     const d = document.createElement('dialog'); d.id = id; d.className = 'gfbox'; d.setAttribute('aria-labelledby', id + '-h');
     d.innerHTML = '<div class="gfhead"><h2 id="' + id + '-h">' + title + '</h2><button type="button" class="btn sm" data-close>Close</button></div>' + html;
     d.addEventListener('keydown', (ev) => ev.stopPropagation());
     d.addEventListener('close', () => d.remove());
     d.querySelector('[data-close]').onclick = () => d.close();
-    document.body.appendChild(d); d.showModal(); window.dispatchEvent(new Event('gf-box')); return d;
+    window.GFKeep(d, was && was.back); document.body.appendChild(d); d.showModal(); if (was && was.last) queueMicrotask(() => put(d, was.last)); window.dispatchEvent(new Event('gf-box')); return d;
   };
 })();
