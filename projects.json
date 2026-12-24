@@ -35,7 +35,7 @@
     "local": true,
     "title": "Wearabouts",
     "tagline": "Tell it where you are going. See what to wear.",
-    "description": "A 3D figure of a woman or a man that you can turn all the way around, your closet and the live forecast: say where you are going and see an outfit. Add all your clothes from photos at once, and give the figure your own face and body. Colour and fit advice too. Works offline by itself, or connect ChatGPT, OpenRouter, Gemini or a local model.",
+    "description": "A 3D figure of a woman or a man that you can turn all the way around, your closet and the live forecast: say where you are going and see an outfit. Add all your clothes from photos at once, and give the figure your own face and body. Colour and fit advice too. Works offline by itself, or connect ChatGPT, Gemini, Muse or any other AI.",
     "category": "Style",
     "accent": "#e5a8b8",
     "cover": "assets/projects/wearabouts/cover.webp",

@@ -5,6 +5,10 @@ It is a static site with no runtime dependencies: plain HTML, CSS and a little v
 Node script (`scripts/build.mjs`, Node 24 or newer, built-ins only). Nothing is loaded from outside the site: no
 external fonts, CDNs or analytics.
 
+## Wearabouts
+
+[Wearabouts](https://vskrch.github.io/wearabouts/) lives in this repo: an outfit app with a 3D figure, your own clothes, the live forecast, any AI you like, and an MCP connector for AI chats. **[Everything about it](public/wearabouts/README.md)**
+
 ## How a new project appears
 
 1. Publish the project to GitHub Pages in its own repo (`https://vskrch.github.io/<repo>/`).

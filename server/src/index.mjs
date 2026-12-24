@@ -2,6 +2,7 @@
 // A Cloudflare Worker with two kinds of Durable Object. Ledger: the people and the money, one object, so that no two requests can pass the same limit.
 // Closet: the profile and the pictures of one person.
 import { DurableObject } from 'cloudflare:workers';
+import { mcp } from './mcp.mjs';
 import '../../public/wearabouts/js/tryprompt.js'; // the same rules as in the page: globalThis.GFTry
 
 const MICRO = 1e6; // money is counted in whole millionths of a dollar
@@ -16,11 +17,19 @@ export class Ledger extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env); this.sql = ctx.storage.sql; this.recent = new Map();
     this.sql.exec(`CREATE TABLE IF NOT EXISTS people (id TEXT PRIMARY KEY, code TEXT UNIQUE NOT NULL, name TEXT NOT NULL, monthly INTEGER NOT NULL, made TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS spent (person TEXT NOT NULL, month TEXT NOT NULL, micro INTEGER NOT NULL, calls INTEGER NOT NULL, PRIMARY KEY (person, month));`);
+      CREATE TABLE IF NOT EXISTS spent (person TEXT NOT NULL, month TEXT NOT NULL, micro INTEGER NOT NULL, calls INTEGER NOT NULL, PRIMARY KEY (person, month));
+      CREATE TABLE IF NOT EXISTS connectors (person TEXT PRIMARY KEY, code TEXT UNIQUE NOT NULL, made TEXT NOT NULL, used TEXT);`);
   }
   one(q, ...a) { return this.sql.exec(q, ...a).toArray()[0] ?? null; }
   add(id, name, code, monthly) { this.sql.exec('INSERT INTO people VALUES (?, ?, ?, ?, ?)', id, code, name, monthly, new Date().toISOString()); }
-  remove(id) { const p = this.one('SELECT id FROM people WHERE id = ?', id); this.sql.exec('DELETE FROM people WHERE id = ?', id); return !!p; }
+  remove(id) { const p = this.one('SELECT id FROM people WHERE id = ?', id); this.sql.exec('DELETE FROM people WHERE id = ?', id); this.sql.exec('DELETE FROM connectors WHERE person = ?', id); return !!p; }
+  // the key of the MCP connector: one for each person, apart from the access code, so that it can be ended alone and can spend nothing
+  setConnector(id, code) { this.sql.exec('DELETE FROM connectors WHERE person = ?', id); if (code) this.sql.exec('INSERT INTO connectors VALUES (?, ?, ?, NULL)', id, code, new Date().toISOString()); }
+  connector(id) { return this.one('SELECT made, used FROM connectors WHERE person = ?', id); }
+  chat(code) {
+    const p = this.one('SELECT person FROM connectors WHERE code = ?', code); if (!p) return null; const k = `mcp:${p.person}`, now = Date.now(), last = (this.recent.get(k) ?? []).filter((t) => now - t < 60000); if (last.length >= 60) return { fast: true };
+    last.push(now); this.recent.set(k, last); this.sql.exec('UPDATE connectors SET used = ? WHERE person = ?', new Date().toISOString(), p.person); return { id: p.person };
+  }
   list() { return this.sql.exec('SELECT p.id, p.name, p.monthly, p.made, coalesce(s.micro, 0) AS micro, coalesce(s.calls, 0) AS calls FROM people p LEFT JOIN spent s ON s.person = p.id AND s.month = ? ORDER BY p.made', month()).toArray(); }
   who(code) { return this.one('SELECT p.id, p.name, p.monthly, coalesce(s.micro, 0) AS micro FROM people p LEFT JOIN spent s ON s.person = p.id AND s.month = ? WHERE p.code = ?', month(), code); }
   // Takes the highest possible cost before the AI is asked. If the server stops half-way, that cost stays counted, so the limit errs on the early side.
@@ -38,7 +47,7 @@ export class Ledger extends DurableObject {
 export class Closet extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env); this.sql = ctx.storage.sql;
-    this.sql.exec('CREATE TABLE IF NOT EXISTS doc (one INTEGER PRIMARY KEY CHECK (one = 1), rev INTEGER NOT NULL, profile TEXT); CREATE TABLE IF NOT EXISTS pics (id TEXT PRIMARY KEY, sum TEXT NOT NULL, pic TEXT NOT NULL); INSERT OR IGNORE INTO doc VALUES (1, 0, NULL)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS doc (one INTEGER PRIMARY KEY CHECK (one = 1), rev INTEGER NOT NULL, profile TEXT); CREATE TABLE IF NOT EXISTS pics (id TEXT PRIMARY KEY, sum TEXT NOT NULL, pic TEXT NOT NULL); CREATE TABLE IF NOT EXISTS inbox (n INTEGER PRIMARY KEY AUTOINCREMENT, body TEXT NOT NULL); INSERT OR IGNORE INTO doc VALUES (1, 0, NULL)');
   }
   read() { const d = this.sql.exec('SELECT rev, profile FROM doc').one(); return { rev: d.rev, profile: d.profile, pics: this.sql.exec('SELECT id, sum FROM pics').toArray() }; }
   // rev: the version that the change was made from. Another device was quicker: nothing is written, and that device's copy has to be joined first
@@ -48,14 +57,18 @@ export class Closet extends DurableObject {
     this.sql.exec('UPDATE doc SET rev = rev + 1, profile = ?', profile); return now + 1;
   }
   setPic(id, sum, pic) { if (this.sql.exec('SELECT count(*) AS n FROM pics WHERE id <> ?', id).one().n >= 400) return false; this.sql.exec('INSERT INTO pics VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET sum = excluded.sum, pic = excluded.pic', id, sum, pic); return true; }
+  // what an AI chat left for the person, until the app has taken it
+  leave(body) { if (this.sql.exec('SELECT count(*) AS n FROM inbox').one().n >= 50) return false; this.sql.exec('INSERT INTO inbox (body) VALUES (?)', body); return true; }
+  inbox() { return this.sql.exec('SELECT n, body FROM inbox ORDER BY n').toArray(); }
+  taken(n) { this.sql.exec('DELETE FROM inbox WHERE n <= ?', n); }
   pic(id) { return this.sql.exec('SELECT pic FROM pics WHERE id = ?', id).toArray()[0]?.pic ?? null; }
   // the empty profile stays with a new version, so that the other devices empty theirs too
-  empty() { this.sql.exec('DELETE FROM pics'); this.sql.exec('UPDATE doc SET rev = rev + 1, profile = ?', JSON.stringify({ v: 3, units: 'cm', me: { updated: Date.now() } })); }
+  empty() { this.sql.exec('DELETE FROM pics'); this.sql.exec('DELETE FROM inbox'); this.sql.exec('UPDATE doc SET rev = rev + 1, profile = ?', JSON.stringify({ v: 3, units: 'cm', me: { updated: Date.now() } })); }
 }
 
 // ---------- the AI services ----------
 
-const HOST = { openai: 'https://api.openai.com/v1', anthropic: 'https://api.anthropic.com/v1', gemini: 'https://generativelanguage.googleapis.com/v1beta' };
+const HOST = { openai: 'https://api.openai.com/v1', anthropic: 'https://api.anthropic.com/v1', gemini: 'https://generativelanguage.googleapis.com/v1beta', muse: 'https://api.meta.ai/v1' };
 async function ask(env, provider, key, path, body) {
   if (!HOST[provider] || !key) throw new Fault(503, 'not_set_up', 'The server is not set up yet: the AI service or its key is missing.');
   const auth = provider === 'anthropic' ? { 'x-api-key': key, 'anthropic-version': '2023-06-01' } : provider === 'gemini' ? { 'x-goog-api-key': key } : { authorization: `Bearer ${key}` };
@@ -142,6 +155,15 @@ async function person(req, env, ledger, path) {
     });
   }
   const closet = env.CLOSET.getByName(me.id);
+  if (path === '/v1/connector') {
+    if (req.method === 'GET') return { connector: await ledger.connector(me.id) };
+    if (req.method === 'POST') { const key = newCode(); await ledger.setConnector(me.id, await sha(key)); return { key, url: `${new URL(req.url).origin}/mcp` }; }
+    if (req.method === 'DELETE') { await ledger.setConnector(me.id, null); return { ok: true }; }
+  }
+  if (path === '/v1/inbox') {
+    if (req.method === 'GET') return { items: (await closet.inbox()).map((x) => ({ n: x.n, body: JSON.parse(x.body) })) };
+    if (req.method === 'POST') { const b = await body(req, 1000); if (!Number.isInteger(b.taken)) throw new Fault(400, 'bad', 'The request could not be read.'); await closet.taken(b.taken); return { ok: true }; }
+  }
   if (path === '/v1/closet') {
     if (req.method === 'GET') { const d = await closet.read(); return { ...d, profile: d.profile && JSON.parse(d.profile) }; }
     if (req.method === 'DELETE') { await closet.empty(); return { ok: true }; }
@@ -166,10 +188,17 @@ export default {
     const head = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', vary: 'origin', ...(ok ? { 'access-control-allow-origin': origin } : {}) };
     const say = (d, status = 200) => Response.json(d, { status, headers: head });
     if (origin && !ok) return say({ error: { code: 'bad', message: 'This page may not use this server.' } }, 403);
-    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...head, 'access-control-allow-methods': 'GET, POST, PUT, DELETE', 'access-control-allow-headers': 'authorization, content-type', 'access-control-max-age': '86400' } });
+    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...head, 'access-control-allow-methods': 'GET, POST, PUT, DELETE', 'access-control-allow-headers': 'authorization, content-type, mcp-protocol-version, mcp-method, mcp-name', 'access-control-max-age': '86400' } });
     try {
       const path = new URL(req.url).pathname, ledger = env.LEDGER.getByName('all');
       if (path.startsWith('/admin/')) return say(await admin(req, env, ledger, path));
+      if (path === '/mcp' || path.startsWith('/mcp/')) { // /mcp with "Authorization: Bearer <key>", or /mcp/<key> for apps that take only an address
+        if (req.method !== 'POST') return new Response(null, { status: 405, headers: { ...head, allow: 'POST' } });
+        const key = req.headers.get('authorization')?.replace(/^Bearer /i, '') || decodeURIComponent(path.slice(5)), who = key ? await ledger.chat(await sha(key)) : null;
+        if (!who) return Response.json({ jsonrpc: '2.0', id: null, error: { code: -32001, message: 'Wrong or missing connector key. Make one in Wearabouts: menu, Backup and sync.' } }, { status: 401, headers: { ...head, 'www-authenticate': 'Bearer' } });
+        if (who.fast) throw new Fault(429, 'rate_limited', 'Too many requests. Wait a minute.');
+        const [status, out] = await mcp(req, await body(req, 2e5), { closet: env.CLOSET.getByName(who.id) }); return out ? say(out, status) : new Response(null, { status, headers: head });
+      }
       if (path.startsWith('/v1/')) return say(await person(req, env, ledger, path));
       return say({ ok: true, name: 'Wearabouts server' });
     } catch (e) {

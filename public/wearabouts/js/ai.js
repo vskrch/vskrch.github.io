@@ -9,11 +9,12 @@
   const P = {
     chatgpt: { name: 'ChatGPT', by: 'your ChatGPT plan', url: '', model: 'auto', keys: '' },
     openrouter: { name: 'OpenRouter', by: 'many models, one sign-in', url: 'https://openrouter.ai/api/v1', model: 'openrouter/auto', keys: 'https://openrouter.ai/settings/keys' },
+    muse: { name: 'Muse', by: 'Meta', url: 'https://api.meta.ai/v1', model: 'muse-spark-1.3', keys: 'https://dev.meta.ai' },
     anthropic: { name: 'Claude', by: 'Anthropic', url: 'https://api.anthropic.com/v1', model: 'claude-sonnet-5-6', keys: 'https://platform.claude.com/settings/keys' },
     openai: { name: 'ChatGPT', by: 'OpenAI key', url: 'https://api.openai.com/v1', model: 'gpt-6.2-sol', keys: 'https://platform.openai.com/api-keys' },
     gemini: { name: 'Gemini', by: 'Google', url: 'https://generativelanguage.googleapis.com/v1beta', model: 'gemini-3.8-flash', keys: 'https://aistudio.google.com/apikey' },
     shared: { name: 'Shared AI', by: 'with an access code', url: '', model: 'server', keys: '' },
-    custom: { name: 'Your AI', by: 'OpenAI-compatible, or local', url: 'http://localhost:11434/v1', model: '', keys: '' },
+    custom: { name: 'Any other AI', by: 'OpenAI-compatible address, or a local model', url: 'http://localhost:11434/v1', model: '', keys: '' },
   };
 
   /* the version on the person's own computer (local/wearabouts.mjs) can use the ChatGPT plan. The public page cannot: OpenAI allows that only to approved sites */

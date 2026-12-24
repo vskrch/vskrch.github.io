@@ -7,6 +7,7 @@ Optional. It gives the people you invite AI answers and outfit pictures with one
 | Access codes | One per person, random, stored only as a hash. Removing a person stops the code at once. |
 | Limits | Dollars per person and for everybody, per calendar month (UTC), and 20 requests a minute. The highest possible cost is set aside before each request, then corrected to the real token use. A picture counts as `IMAGE_PRICE`. |
 | Pictures | OpenAI or Google only, with their safety filters unchanged. The photo is checked first: one person, clearly adult, dressed. The server writes the prompt, not the page. Photos are not stored. |
+| MCP connector | Lets an AI chat such as Meta Muse or ChatGPT read the closet of a person and leave suggestions. Each person makes a key of their own in the app and can end it there. See [the app's README](../public/wearabouts/README.md#use-your-closet-in-an-ai-chat-mcp-connector). |
 | Sync | One private store per person. You, the owner, can technically read it. |
 
 Also set a hard spending limit at the AI provider. This one counts with the prices that you enter.

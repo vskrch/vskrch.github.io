@@ -79,3 +79,21 @@ test('without prices the server spends nothing', async () => {
   const t = await boot({ vars: { PRICE_IN: '' } });
   try { const p = await t.person('x', 1), r = await t.call('/v1/ai', { code: p.code, body: { text: 'x' } }); assert.equal(r.status, 503); assert.match(r.d.error.message, /PRICE_IN/); assert.equal(t.seen.length, 0); } finally { await t.stop(); }
 });
+
+test('the MCP connector: old and new protocol, own key, reads the closet, leaves suggestions', async () => {
+  const p = await s.person('M', 0), me = { sex: 'm', m: { height: 180, shoulders: 44, bust: 100, waist: 86, hip: 99 }, city: 'Ottawa', pieces: [{ id: '2026.01', kind: 'top', name: 'Navy sweater', hem: 'hip', sleeve: 'long', colours: [{ n: 'x', hex: '#1f2a44' }], status: 'view' }, { id: '2026.02', kind: 'trousers', name: 'Jeans', hem: 'full', colours: [{ n: 'x', hex: '#2b3a55' }], status: 'view' }] };
+  await s.call('/v1/closet', { code: p.code, method: 'PUT', body: { rev: 0, profile: { v: 3, units: 'cm', me }, pics: [] } });
+  const { d: k } = await s.call('/v1/connector', { code: p.code, method: 'POST', body: {} }); assert.match(k.url, /\/mcp$/);
+  const V = '2026-07-28', send = (method, params = {}, o = {}) => fetch(s.url + (o.path ?? '/mcp'), { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...(o.path ? {} : { authorization: `Bearer ${o.key ?? k.key}` }), ...(o.old ? {} : { 'mcp-protocol-version': V, 'mcp-method': o.method ?? method, ...(params.name ? { 'mcp-name': params.name } : {}) }) }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params: o.old ? params : { ...params, _meta: { 'io.modelcontextprotocol/protocolVersion': o.v ?? V, 'io.modelcontextprotocol/clientCapabilities': {} } } }) }).then(async (r) => ({ s: r.status, d: await r.json().catch(() => null) }));
+  // the access code is no connector key, and the connector key is no access code
+  assert.equal((await send('tools/list', {}, { key: p.code })).s, 401); assert.equal((await s.call('/v1/ai', { code: k.key, body: { text: 'x' } })).status, 401); assert.equal((await fetch(`${s.url}/mcp`)).status, 405);
+  assert.equal((await send('server/discover')).d.result.supportedVersions[0], V); assert.equal((await send('tools/list')).d.result.tools.length, 4); assert.equal((await send('tools/list', {}, { path: `/mcp/${k.key}` })).s, 200);
+  assert.deepEqual([(await send('tools/list', {}, { method: 'x' })).d.error.code, (await send('tools/list', {}, { v: '1900-01-01' })).s, (await send('nope')).s], [-32020, 400, 404]);
+  assert.equal((await send('initialize', { protocolVersion: '2025-06-18' }, { old: true })).d.result.protocolVersion, '2025-06-18');
+  const c = (await send('tools/call', { name: 'get_closet', arguments: {} })).d.result.structuredContent; assert.equal(c.items[0].name, 'Navy sweater'); assert.equal(c.person.measurements_cm.chest, 100);
+  let r = (await send('tools/call', { name: 'save_outfit', arguments: { name: 'x', item_ids: ['9'] } })).d.result; assert.equal(r.isError, true); assert.match(r.content[0].text, /not in the closet/);
+  r = (await send('tools/call', { name: 'save_outfit', arguments: { name: 'Dinner <b>', occasion: 'Friday', item_ids: ['2026.01', '2026.02'] } })).d.result; assert.equal(r.isError, false);
+  await send('tools/call', { name: 'add_clothes', arguments: { items: [{ name: 'Grey coat', kind: 'layer', colour: '#777777' }] } }); assert.equal((await send('tools/call', { name: 'add_clothes', arguments: { items: [{ name: 'x', kind: 'car', colour: 'red' }] } })).d.result.isError, true);
+  const box = (await s.call('/v1/inbox', { code: p.code })).d.items; assert.equal(box.length, 2); assert.equal(box[0].body.outfit.name, 'Dinner  b'); await s.call('/v1/inbox', { code: p.code, body: { taken: box[1].n } }); assert.equal((await s.call('/v1/inbox', { code: p.code })).d.items.length, 0);
+  await s.call('/v1/connector', { code: p.code, method: 'DELETE' }); assert.equal((await send('tools/list')).s, 401);
+});

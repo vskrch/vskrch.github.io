@@ -42,6 +42,8 @@
     if ((A.state.me.updated || 0) !== seen) return false; // changed here while this ran: once more, with the new state
     A.takeProfile({ v: 3, units, me: m.me }, cuts, J(m.me) !== J(mine));
     await window.GFStore.set('syncbase', { me: JSON.parse(J(m.me)), units, pics });
+    /* what an AI chat left through the connector. It is taken off the server first, so that two devices do not both add it */
+    const box = (await call('/v1/inbox')).items; if (box.length) { await call('/v1/inbox', { body: { taken: box[box.length - 1].n } }); box.forEach((x) => { try { A.deliver(x.body); } catch (e) {} }); }
     return true;
   }
   async function now() {

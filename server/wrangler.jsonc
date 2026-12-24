@@ -7,7 +7,7 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Ledger", "Closet"] }],
   "vars": {
     "ORIGIN": "https://vskrch.github.io",
-    "AI_PROVIDER": "openai",       // openai, anthropic or gemini
+    "AI_PROVIDER": "openai",       // openai, gemini, muse (Meta) or anthropic
     "AI_MODEL": "gpt-6.2-sol",
     "PRICE_IN": "",                // US dollars for one million input tokens of AI_MODEL, from the price list of the provider. Required
     "PRICE_OUT": "",               // the same for output tokens. Required

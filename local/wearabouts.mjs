@@ -116,7 +116,7 @@ export async function start({ port = 1455, dir = path.join(homedir(), '.wearabou
         const fn = routes[`${req.method} ${url.pathname}`]; if (!fn) return json(404, { error: { code: 'failed', message: 'Not found.' } }); let t = ''; if (req.method === 'POST') { let n = 0; const parts = []; for await (const c of req) { n += c.length; if (n > 30e6) return json(413, { error: { code: 'failed', message: 'This is too large.' } }); parts.push(c); } t = Buffer.concat(parts).toString(); }
         return json(200, await fn(t ? JSON.parse(t) : {}));
       }
-      const rel = path.normalize(decodeURIComponent(url.pathname)).replace(/^[/\\]+/, '') || 'index.html', f = path.join(APP, rel); if (!f.startsWith(APP + path.sep) || rel === 'sw.js') return res.writeHead(404).end();
+      const rel = path.normalize(decodeURIComponent(url.pathname)).replace(/^[/\\]+/, '') || 'index.html', f = path.join(APP, rel); if (!f.startsWith(APP + path.sep) || rel === 'sw.js' || rel === 'README.md') return res.writeHead(404).end();
       let b; try { b = await readFile(f); } catch { return res.writeHead(404).end(); } if (rel === path.join('css', 'style.css')) b = scaleCss(b.toString());
       res.writeHead(200, { 'content-type': TYPES[path.extname(f).slice(1)] ?? 'application/octet-stream', 'cache-control': 'no-cache', 'x-frame-options': 'DENY', 'cross-origin-resource-policy': 'same-origin' }).end(b);
     } catch (e) { if (e instanceof Fault) return json(e.status, { error: { code: e.code, message: e.message } }); log(e.message); if (!res.headersSent) json(502, { error: { code: 'failed', message: 'ChatGPT could not be reached. Check the connection.' } }); }

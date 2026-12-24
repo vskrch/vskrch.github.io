@@ -1,5 +1,5 @@
 // Finishes the Wearabouts app in dist/: scales its style sheet, and gives its service worker the list of files with their hashes.
-import { readFile, writeFile, readdir } from 'node:fs/promises';
+import { readFile, writeFile, readdir, rm } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 
@@ -19,6 +19,7 @@ export async function listFiles(dir, base = '') {
 }
 
 export async function finishWearabouts(dir) {
+  await rm(path.join(dir, 'README.md'), { force: true }); // for readers of the repository
   const css = path.join(dir, 'css', 'style.css');
   await writeFile(css, scaleCss(await readFile(css, 'utf8')));
   const files = {};
