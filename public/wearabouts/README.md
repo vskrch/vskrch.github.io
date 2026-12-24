@@ -77,6 +77,7 @@ Connect an AI, and it goes shopping for you, on any site you name.
 - The AI searches the web with your measurements, colours, style and closet in mind, and proposes products and outfits, also with things you own.
 - **On the figure** shows a product or an outfit on your 3D figure. **On my photo** makes a picture of you in it.
 - **Add to wish list** saves it with its picture, price, size and shop, so you can try it on later with your own clothes. **Buy** opens that product's own page in the shop. **I bought it** moves it into your closet. **No** means: never again.
+- **Found something yourself?** Paste the product's link under **Picked for you**, and it is on your wish list. On an Android phone with the app installed, use **Share → Wearabouts** in the shop's app or page. The name and colour come from the link; with a connected AI, a server or the version on your computer, also the price and picture from the shop's page, if the shop allows it.
 - No shop, product or answer is built into the app. **A product is shown only when its link came out of the AI's own search**; everything else is dropped, and the app says how many. With Google Gemini, which names only the site, the AI has to open the page first.
 - With a Wearabouts [server](../../server/) or the [version on your computer](../../local/), the app also reads the shop's own page to check price, picture and stock. A shop that does not let programs read its pages is not read, and the card says where its facts come from.
 - No connected AI? Copy the question into any AI chat that can search the web, and paste the answer. Chats with the [connector](#use-your-closet-in-an-ai-chat-mcp-connector) can leave products there directly.
@@ -173,6 +174,7 @@ Plain HTML, CSS and JavaScript. No framework and no packages in the browser. The
 | `js/renderer.js` | The 3D figure and the cloth (WebGL 2) |
 | `js/kits.js`, `logic.js`, `plan.js`, `deck.js`, `weather.js` | Garments and styles, colour and fit, outfits, shopping, weather |
 | `js/board.js`, `bulk.js` | Reading clothes from photos |
+| `js/photos.js` | Photos of common clothes for the setup, loaded only there |
 | `js/face.js`, `tryon.js`, `tryprompt.js` | Your face on the figure, the outfit on your photo |
 | `js/shopkit.js`, `picks.js` | Picked for you: the search with each AI, the check of every product; the page for it |
 | `js/ai.js` | All AI services |
@@ -206,7 +208,7 @@ Found a problem? [Open an issue](https://github.com/vskrch/vskrch.github.io/issu
 - Most shops do not let another website read their photos. The card then shows the photo, but the figure wears a drawing in the product's colour, unless you use a server or the version on your computer.
 - Prices, sizes and stock change. The shop's page counts.
 - Trips use the forecast for the next 15 days, and the usual weather of the month after that. How formal an item is, is guessed from its type and name.
-- The first visit loads about 0.85 MB, which takes some seconds on a slow phone.
+- The first visit loads about 0.68 MB, which takes some seconds on a slow phone.
 - The app is in English.
 
 ## Licence and credits

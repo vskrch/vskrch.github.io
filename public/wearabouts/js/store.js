@@ -53,6 +53,6 @@
     d.addEventListener('keydown', (ev) => ev.stopPropagation());
     d.addEventListener('close', () => d.remove());
     d.querySelector('[data-close]').onclick = () => d.close();
-    document.body.appendChild(d); d.showModal(); return d;
+    document.body.appendChild(d); d.showModal(); window.dispatchEvent(new Event('gf-box')); return d;
   };
 })();

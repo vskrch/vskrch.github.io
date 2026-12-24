@@ -250,7 +250,7 @@ body.asking #marks .wl { opacity: 0.5; } body.asking #marks .turnhint { opacity:
 .subs ~ .askfirst { margin-top: 14px; } .askfirst + .steps { margin-top: 16px; }
 #dsubs:empty { display: none; } #dsubs .subs { margin: 0 0 6px; }
 @media (prefers-reduced-motion: reduce) { .subs button { transition: none; } }
-@media (max-width: 1099px) { .subs { padding: 2px; } .subs button { min-height: 38px; font-size: 14px; padding: 0 5px; } #dock.sw .grip { margin-bottom: -9px; } #dock.sw .grip i { transform: translateY(-4px); } }
+@media (max-width: 1099px) { .subs { padding: 2px; } .subs button { min-height: 38px; font-size: 14px; padding: 0 5px; } #dock.sw .grip { margin-bottom: -2px; } #dock.sw .grip i { transform: translateY(-1px); } }
 @media (max-width: 1099px) and (max-height: 720px) { .subs button { min-height: 34px; } }
 @media (max-width: 1099px) and (max-height: 660px) { #dock.sw .phead .quo { display: none; } }
 /* a tick on every item of the rail that the figure wears */

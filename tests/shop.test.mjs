@@ -36,3 +36,9 @@ test('the reader of a shop page follows redirects only to public shops, and take
   await assert.rejects(readShop('https://shop-a.com/p/1', false, go({ 'https://shop-a.com/p/1': R(null, { status: 302, headers: { location: 'https://169.254.169.254/latest' } }) })), /not the address of a shop/); await assert.rejects(readShop('https://shop-a.com/p/1', false, go({ 'https://shop-a.com/p/1': R('', { status: 403 }) })), /does not let/); await assert.rejects(readShop('https://shop-a.com/p/9', false, go({})), /no longer there/); await assert.rejects(readShop('https://shop-a.com/p/1', true, go({ 'https://shop-a.com/p/1': R('<html>') })), /not a picture/);
   assert.equal((await readShop('https://shop-a.com/1.jpg', true, go({ 'https://shop-a.com/1.jpg': R('AB', { headers: { 'content-type': 'image/jpeg' } }) }))).data, 'QUI=');
 });
+
+test('a link that the person found: the name, the kind and the colour from the words', () => {
+  assert.equal(G.nameOf('https://www.shop-a.com/in/en/rust-linen-shirt-p07545300.html', ''), 'Rust linen shirt'); assert.equal(G.nameOf('https://shop-a.com/dp/B0ABCD1234', ''), 'Item from shop-a.com'); assert.equal(G.nameOf('https://shop-a.com/x/1', 'Check out Navy wool coat | Shop A'), 'Navy wool coat');
+  for (const [n, k] of [['Linen shirt dress', 'dress'], ['Boot cut jeans', 'trousers'], ['Cotton kurta', 'top'], ['Leather bomber jacket', 'layer'], ['Chelsea boots', 'shoes'], ['Something odd', ''], ['Trench coat with belt', 'layer'], ['T-shirt', 'top']]) assert.equal(G.kindOf(n), k, n);
+  const css = { navy: '#000080', lightblue: '#add8e6', blue: '#0000ff' }; assert.equal(G.colourOf('Light blue shirt', (w) => w in css, (w) => css[w]), '#add8e6'); assert.equal(G.colourOf('Linen shirt', () => true, () => ''), ''); assert.match(G.askOne('https://shop-a.com/p/1'), /shop-a\.com\/p\/1/);
+});
