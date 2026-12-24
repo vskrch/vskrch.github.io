@@ -24,7 +24,12 @@ self.addEventListener('fetch', (e) => {
   const key = req.mode === 'navigate' ? url('./') : req.url.split(/[?#]/)[0];
   if (!SHELL.some((p) => url(p) === key)) return;
   const fresh = fetch(key, { cache: 'no-cache' }).then(async (res) => {
-    if (res.ok) await (await caches.open(CACHE)).put(key, res.clone());
+    if (!res.ok) return res;
+    const cache = await caches.open(CACHE), old = await cache.match(key), tag = (r) => r && (r.headers.get('etag') || r.headers.get('last-modified'));
+    const changed = old && tag(old) !== tag(res);
+    await cache.put(key, res.clone());
+    // the page on the screen is the old one: it offers a reload
+    if (changed && /\/$|\.js$/.test(key)) (await self.clients.matchAll()).forEach((c) => c.postMessage('new-version'));
     return res;
   });
   e.waitUntil(fresh.catch(() => {}));

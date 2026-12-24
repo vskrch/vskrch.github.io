@@ -35,7 +35,7 @@
     "local": true,
     "title": "Go Figure",
     "tagline": "Outfits from the clothes you already own.",
-    "description": "A 3D figure, your closet and the usual weather: say where you are going and see an outfit. Colour and fit advice too. Works offline by itself, or connect Claude, ChatGPT, Gemini or a local model with your own key.",
+    "description": "A 3D figure of a woman or a man that you can turn all the way around, your closet and the live forecast: say where you are going and see an outfit. Colour and fit advice too. Works offline by itself, or connect Claude, ChatGPT, Gemini or a local model with your own key.",
     "category": "Style",
     "accent": "#e5a8b8",
     "cover": "assets/projects/go-figure/cover.webp",

@@ -190,3 +190,18 @@ test('main falls back to projects.json when discovery finds no Pages repos', asy
     assert.ok(warnings.some((w) => /0 Pages repos/.test(w)));
   } finally { s.close(); }
 });
+
+test('go-figure: every file of the offline list exists, and the men\'s figure and the angle buttons are in the page', async () => {
+  const dir = path.join(ROOT, 'public', 'go-figure');
+  const sw = await readFile(path.join(dir, 'sw.js'), 'utf8');
+  const shell = JSON.parse(sw.match(/const SHELL = (\[[^\]]+\])/)[1].replaceAll("'", '"'));
+  for (const f of shell) await access(path.join(dir, f === './' ? 'index.html' : f));
+  const html = await readFile(path.join(dir, 'index.html'), 'utf8');
+  for (const s of ['src="ai.js"', 'href="manifest.webmanifest"', 'data-sex="m"', 'data-view="3.1415927"', 'data-spin', 'const FITM = ']) assert.ok(html.includes(s), s);
+  // every garment that a men's outfit names is in the library
+  const ids = new Set([...html.matchAll(/^ {4}K\('([a-z]+)'/gm)].map((m) => m[1]));
+  const men = html.slice(html.indexOf('const MEN = {'), html.indexOf('const MANKIT = {'));
+  const used = [...men.matchAll(/\b[ltbsgeck]: '([a-z]+):/g)].map((m) => m[1]);
+  assert.ok(used.length > 150);
+  assert.deepEqual(used.filter((k) => !ids.has(k)), []);
+});
