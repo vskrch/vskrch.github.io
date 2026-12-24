@@ -1,0 +1,19 @@
+{
+  "id": "./",
+  "name": "Go Figure",
+  "short_name": "Go Figure",
+  "description": "Outfits from your own closet on a 3D figure, picked for the weather. Works offline.",
+  "lang": "en",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#8e8e8f",
+  "theme_color": "#8e8e8f",
+  "categories": ["lifestyle", "shopping"],
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -30,5 +30,17 @@
     "tags": ["board-game", "browser-game", "multiplayer", "pwa", "strategy-game"],
     "order": 2,
     "featured": false
+  },
+  "go-figure": {
+    "local": true,
+    "title": "Go Figure",
+    "tagline": "Outfits from the clothes you already own.",
+    "description": "A 3D figure, your closet and the usual weather: say where you are going and see an outfit. Colour and fit advice too. Installable, works offline, and your data stays in your browser.",
+    "category": "Style",
+    "accent": "#e5a8b8",
+    "cover": "assets/projects/go-figure/cover.webp",
+    "coverAlt": "Go Figure closet screen with an outfit on a 3D figure and the clothes panel beside it",
+    "tags": ["fashion", "pwa", "wardrobe", "webgl"],
+    "order": 3
   }
 }

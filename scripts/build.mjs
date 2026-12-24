@@ -111,8 +111,9 @@ export function buildProjects({ repos, overrides, warn = () => {} }) {
     ? Object.fromEntries(Object.keys(overrides).map((n) => [n, { name: n }]))
     : Object.fromEntries(repos.map((r) => [r.name, r]));
   if (repos !== null) {
-    for (const n of Object.keys(overrides)) if (!byName[n]) warn(`override "${n}" has no matching public Pages repo, skipped`);
+    for (const n of Object.keys(overrides)) if (!byName[n] && !overrides[n].local) warn(`override "${n}" has no matching public Pages repo, skipped`);
   }
+  for (const [n, o] of Object.entries(overrides)) if (o.local) byName[n] = { name: n }; // lives in public/<name>/, no repo of its own
   const projects = [];
   for (const [name, r] of Object.entries(byName)) {
     const o = overrides[name] ?? {};
@@ -132,7 +133,7 @@ export function buildProjects({ repos, overrides, warn = () => {} }) {
       featured: o.featured === true,
       tags: o.tags ?? r.topics ?? [],
       url: `${SITE_URL}${encodeURIComponent(name)}/`,
-      source: `https://github.com/${OWNER}/${encodeURIComponent(name)}`,
+      source: `https://github.com/${OWNER}/${o.local ? `${SELF_REPO}/tree/main/public/` : ''}${encodeURIComponent(name)}`,
     });
   }
   // "a.b" and "a-b" slug alike; colliding projects all get a short hash so ids, classes and files stay unique.

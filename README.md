@@ -29,6 +29,7 @@ Add an entry to `projects.json`, keyed by the repo name. Every field is optional
 | `order` | Lower comes first (default 1000, ties sort by title) |
 | `featured` | `true` lets the card span two columns on wide screens |
 | `hidden` | `true` removes the repo from the site |
+| `local` | `true` for an app that lives in this repo, in `public/<name>/`, instead of in its own repo |
 
 Images live in `assets/projects/<repo>/`. Keep them 16:10 and 1280 px wide so cards do not shift while loading.
 For example, from a 1440x900 PNG:
@@ -55,11 +56,11 @@ because of the network. Tests: `node --test tests/`.
 - Deployment is `.github/workflows/pages.yml` (push to `main`, daily, manual). In the repo settings, set
   Pages, Build and deployment, Source to **GitHub Actions**. GitHub pauses scheduled workflows after 60 days
   without repo activity, so re-enable it or push a commit if the daily run stops.
-- There is deliberately no service worker: this root site must not control `/Piano/` or `/Quintara/`.
+- The root site deliberately has no service worker: it must not control `/Piano/` or `/Quintara/`. `/go-figure/` has its own, scoped to that folder.
 - `public/` is copied to the site root as is (favicon, social preview image, `robots.txt`). `brand/` holds the SVG
   sources for `public/og.png` and `public/apple-touch-icon.png`, rendered with
   `sips -s format png brand/og.svg --out public/og.png` (and likewise for the touch icon).
 
 ## License
 
-The site code is [MIT](LICENSE). The screenshots in `assets/projects/` show other projects and stay under those projects' own terms.
+The site code is [MIT](LICENSE), except `public/go-figure/`, see its `NOTICE.txt`. The screenshots in `assets/projects/` show other projects and stay under those projects' own terms.
