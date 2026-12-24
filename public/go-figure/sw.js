@@ -2,7 +2,7 @@
 // The saved copy is shown at once and refreshed in the background, so a new version appears at the next open.
 const PREFIX = 'go-figure-';
 const CACHE = `${PREFIX}v1`; // raise only when a file in SHELL is renamed or removed
-const SHELL = ['./', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png', 'apple-touch-icon.png'];
+const SHELL = ['./', 'ai.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png', 'apple-touch-icon.png'];
 const url = (p) => new URL(p, self.registration.scope).href;
 
 self.addEventListener('install', (e) => {

@@ -1,4 +1,4 @@
 This folder is not covered by this repository's MIT licence.
 The page is an adapted copy of a Claude artifact named "Go Figure"; its original author keeps their rights, and the product and garment photos in it stay under their owners' terms.
 Fonts: League Gothic and Libre Franklin, SIL Open Font License 1.1.
-Added here: the web app manifest, service worker, icons and head tags.
+Added here: the web app manifest, service worker, icons, head tags and the AI settings (ai.js).
