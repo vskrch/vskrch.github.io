@@ -11,16 +11,19 @@
     openai: { name: 'ChatGPT', by: 'OpenAI', url: 'https://api.openai.com/v1', model: 'gpt-6.2-sol', keys: 'https://platform.openai.com/api-keys' },
     gemini: { name: 'Gemini', by: 'Google', url: 'https://generativelanguage.googleapis.com/v1beta', model: 'gemini-3.8-flash', keys: 'https://aistudio.google.com/apikey' },
     openrouter: { name: 'OpenRouter', by: 'many models', url: 'https://openrouter.ai/api/v1', model: 'openrouter/auto', keys: 'https://openrouter.ai/settings/keys' },
+    shared: { name: 'Shared AI', by: 'with an access code', url: '', model: 'server', keys: '' },
     custom: { name: 'Your AI', by: 'OpenAI-compatible, or local', url: 'http://localhost:11434/v1', model: '', keys: '' },
   };
 
   function load() {
     for (const st of ['sessionStorage', 'localStorage']) {
-      try { const c = JSON.parse(window[st].getItem(KEY) || 'null'); if (c && P[c.provider] && c.model && (c.key || c.provider === 'custom')) return Object.assign({ keep: st === 'localStorage' }, c); } catch (e) {}
+      try { const c = JSON.parse(window[st].getItem(KEY) || 'null'); if (c && c.provider === 'shared') { const s = window.GFServer && window.GFServer.load(); if (s) return { provider: 'shared', model: 'server', key: s.code, url: s.url, keep: true }; continue; }
+        if (c && P[c.provider] && c.model && (c.key || c.provider === 'custom')) return Object.assign({ keep: st === 'localStorage' }, c); } catch (e) {}
     }
     return null;
   }
   function forget() { for (const st of ['sessionStorage', 'localStorage']) try { window[st].removeItem(KEY); } catch (e) {} }
+  function useServer() { forget(); localStorage.setItem(KEY, JSON.stringify({ provider: 'shared' })); location.reload(); }
   function save(c) { forget(); window[c.keep ? 'localStorage' : 'sessionStorage'].setItem(KEY, JSON.stringify({ provider: c.provider, key: c.key, model: c.model, url: c.url })); }
 
   /* ---- requests ---- */
@@ -51,6 +54,7 @@
     o = o || {};
     const pics = await Promise.all((o.images || []).map(async (b) => ({ type: b.type || 'image/jpeg', data: await b64(b) })));
     let out = '';
+    if (c.provider === 'shared') return (await window.GFServer.call('/v1/ai', { creds: { url: c.url, code: c.key }, signal: o.signal, body: { text, images: pics } })).text;
     if (c.provider === 'anthropic') {
       const r = await http(c, '/messages', { model: c.model, max_tokens: 8192, messages: [{ role: 'user', content: pics.map((p) => ({ type: 'image', source: { type: 'base64', media_type: p.type, data: p.data } })).concat({ type: 'text', text }) }] }, o.signal);
       if (r.stop_reason === 'refusal') throw fail('refused');
@@ -83,7 +87,7 @@
 
   /* ---- what the page sees ---- */
   let cfg = load();
-  const guard = (fn) => async (text, o) => { try { return await fn(await complete(cfg, text, o), o); } catch (e) { if (e.code === 'not_granted') open('The key was refused: ' + e.message); throw e; } };
+  const guard = (fn) => async (text, o) => { try { return await fn(await complete(cfg, text, o), o); } catch (e) { if (e.code === 'not_granted') open('The key was refused: ' + e.message); else if (e.status === 402 && window.GoFigureApp) window.GoFigureApp.slip(e.message); throw e; } };
   const sample = guard((text, o) => { if (o && typeof o.onText === 'function') o.onText({ text }); return { text }; });
   sample.json = guard(parse);
   sample.limits = async () => ({ images: { maxCount: 6 }, tools: null }); // no tools: the page then gathers its facts itself and sends them in one request
@@ -114,17 +118,17 @@
       '<form><label class="lab" for="aiprov">AI</label><select class="field" id="aiprov">' + Object.keys(P).map((k) => '<option value="' + k + '">' + P[k].name + ' (' + P[k].by + ')</option>').join('') + '</select>' +
       '<div id="aiurlrow"><label class="lab" for="aiurl">Address</label><input class="field" id="aiurl" type="url" autocapitalize="off" spellcheck="false"></div>' +
       '<label class="lab" for="aikey">API key</label><input class="field" id="aikey" type="password" autocomplete="off" spellcheck="false"><p class="m" id="aikeys"></p>' +
-      '<label class="lab" for="aimodel">Model</label><input class="field" id="aimodel" list="aimodels" autocapitalize="off" spellcheck="false"><datalist id="aimodels"></datalist>' +
-      '<label class="ck"><input type="checkbox" id="aikeep"> <span>Remember the key on this device. Otherwise it is forgotten when the page closes.</span></label>' +
+      '<div id="aimodrow"><label class="lab" for="aimodel">Model</label><input class="field" id="aimodel" list="aimodels" autocapitalize="off" spellcheck="false"><datalist id="aimodels"></datalist></div>' +
+      '<label class="ck" for="aikeep"><input type="checkbox" id="aikeep"> <span>Remember the key on this device. Otherwise it is forgotten when the page closes.</span></label>' +
       '<p id="aisay" role="status"></p><div class="acts-row"><button class="btn solid" id="aisave">Test and save</button><button class="btn" type="button" id="ailist">List models</button>' + (cfg ? '<button class="btn" type="button" id="aioff">Disconnect</button>' : '') + '<button class="btn" type="button" id="aiclose">Close</button></div></form>' +
       '<p class="m">The key is kept unencrypted in this browser and is sent only to the AI that you choose. Your provider bills you for use: set a spending limit on the key. A ChatGPT or Claude subscription is not an API key.</p>';
     document.body.appendChild(d);
     const $ = (i) => d.querySelector('#' + i), say = (t) => { $('aisay').textContent = t || ''; };
     const now = () => ({ provider: $('aiprov').value, key: trim($('aikey').value), model: trim($('aimodel').value), url: trim($('aiurl').value), keep: $('aikeep').checked });
     const show = (c) => {
-      const p = P[$('aiprov').value]; $('aiurlrow').hidden = $('aiprov').value !== 'custom';
-      $('aiurl').value = (c && c.url) || P.custom.url; $('aikey').value = (c && c.key) || ''; $('aimodel').value = (c && c.model) || p.model; $('aimodels').innerHTML = '';
-      $('aikeys').innerHTML = p.keys ? '<a href="' + p.keys + '" target="_blank" rel="noopener">Get a key</a>' : 'Leave empty if the server needs none. For Ollama, start it with OLLAMA_ORIGINS=' + location.origin;
+      const p = P[$('aiprov').value]; const sh = $('aiprov').value === 'shared', sv = window.GFServer.load(); $('aiurlrow').hidden = $('aiprov').value !== 'custom' && !sh; $('aimodrow').hidden = $('ailist').hidden = sh; d.querySelector('label[for=aikey]').textContent = sh ? 'Access code' : 'API key'; d.querySelector('label[for=aikeep]').hidden = sh;
+      $('aiurl').value = sh ? (sv ? sv.url : '') : (c && c.url) || P.custom.url; $('aikey').value = sh ? (sv ? sv.code : '') : (c && c.key) || ''; $('aimodel').value = (c && c.model) || p.model; $('aimodels').innerHTML = '';
+      $('aikeys').innerHTML = p.keys ? '<a href="' + p.keys + '" target="_blank" rel="noopener">Get a key</a>' : sh ? 'The person who runs the server gives you the address and the code. You need no key of your own.' : 'Leave empty if the server needs none. For Ollama, start it with OLLAMA_ORIGINS=' + location.origin;
       say('');
     };
     $('aiprov').value = cfg ? cfg.provider : 'openai'; $('aikeep').checked = cfg ? cfg.keep : true; show(cfg); say(note);
@@ -138,6 +142,8 @@
       if (!c.key && c.provider !== 'custom') return say('Enter your API key.');
       if (c.provider === 'custom' && !/^https?:\/\/[^/]/.test(c.url)) return say('Enter an address that starts with https:// or http://.');
       $('aisave').disabled = true; say('Testing…');
+      if (c.provider === 'shared') { c.url = c.url.replace(/\/+$/, ''); if (!window.GFServer.okUrl(c.url)) { $('aisave').disabled = false; return say('Enter an address that starts with https://.'); }
+        try { const me = await window.GFServer.call('/v1/me', { creds: { url: c.url, code: c.key } }), old = window.GFServer.load(); window.GFServer.save({ url: c.url, code: c.key, name: me.name, sync: !!(old && old.sync && old.url === c.url && old.code === c.key) }); useServer(); } catch (e) { say(e.message); $('aisave').disabled = false; } return; }
       try { await complete(c, 'Reply with the single word: ready'); save(c); say('Connected.'); location.reload(); } catch (e) { say(e.code === 'rate_limited' ? 'The key works, or the account has no credit left: ' + e.message : e.message); $('aisave').disabled = false; }
     };
     d.addEventListener('keydown', (ev) => ev.stopPropagation()); d.addEventListener('close', () => d.remove());
@@ -147,5 +153,7 @@
   /* "Open ChatGPT" carries the same message as the Claude link beside it. This runs before the page notes what was sent. */
   document.addEventListener('click', (ev) => { const a = ev.target.closest && ev.target.closest('[data-gpt]'), from = a && document.getElementById(a.dataset.gpt); if (from) a.href = 'https://chatgpt.com/?q=' + (from.getAttribute('href').split('?q=')[1] || ''); }, true);
   if (cfg) document.addEventListener('DOMContentLoaded', () => { const b = document.getElementById('aibtn'); if (b) b.textContent = 'AI: ' + P[cfg.provider].name; });
-  window.GoFigureAI = { open, forget, name: cfg ? P[cfg.provider].name : '' };
+  window.GoFigureAI = { open, forget, useServer, name: cfg ? P[cfg.provider].name : '',
+    leftServer: () => { if (cfg && cfg.provider === 'shared') { forget(); location.reload(); } },
+    api: { cfg: () => cfg, http, complete, parse, model: (p) => P[p].model } }; // for js/tryon.js
 })();

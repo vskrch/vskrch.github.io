@@ -49,7 +49,7 @@ npx serve dist                     # or: python3 -m http.server -d dist 8080
 ```
 
 If the GitHub API cannot be reached the build logs a warning and falls back to `projects.json`; it never fails
-because of the network. Tests: `node --test tests/`.
+because of the network. Tests: `node --test tests/*.test.mjs`.
 
 ## Notes
 
@@ -57,6 +57,8 @@ because of the network. Tests: `node --test tests/`.
   Pages, Build and deployment, Source to **GitHub Actions**. GitHub pauses scheduled workflows after 60 days
   without repo activity, so re-enable it or push a commit if the daily run stops.
 - The root site deliberately has no service worker: it must not control `/Piano/` or `/Quintara/`. `/go-figure/` has its own, scoped to that folder.
+- Go Figure is plain scripts in `public/go-figure/js/` (the map is at the top of its `index.html`). `scripts/go-figure.mjs` scales its style sheet and stamps every file with its hash into the service worker, so an installed copy changes from one whole version to the next and never mixes two.
+- `server/` is optional: a Cloudflare Worker that shares one AI key behind access codes and syncs closets. See [server/README.md](server/README.md). It is not part of the Pages build.
 - `public/` is copied to the site root as is (favicon, social preview image, `robots.txt`). `brand/` holds the SVG
   sources for `public/og.png` and `public/apple-touch-icon.png`, rendered with
   `sips -s format png brand/og.svg --out public/og.png` (and likewise for the touch icon).

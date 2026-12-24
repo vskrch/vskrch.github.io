@@ -2717,3 +2717,5 @@ html.side #lookbox.cfirst > #lookkit { margin-top: 10px; }
   html.side #figtool { bottom: 8px; }
   @media (orientation: landscape) { html.side #figtool { flex-direction: column; } html.side #figtool .seg { flex-direction: column; align-self: flex-start; } html.side #figtool .seg button { text-align: center; } html.side #figtool { bottom: 44px; } } html.side #top #aibtn { display: none; }   /* the menu of the profile has it */
 }
+/* a quiet "Add my clothes" beside the name of the profile: the AI button is short then, so that the row has room */
+@media (min-width: 1100px) { #top #hubbtn.quiet:not([hidden]) { margin-left: 0; } #top #hubbtn.quiet:not([hidden]) ~ #aibtn { font-size: 0; } #top #hubbtn.quiet:not([hidden]) ~ #aibtn::after { content: 'AI'; font-size: 14px; } }

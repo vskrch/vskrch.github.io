@@ -1,0 +1,70 @@
+/* The optional server (folder server/ of the repository): one shared AI key behind personal access codes, and the closet on several devices.
+   window.GFServer: load, save, forget, call. window.GFSync: now, state. */
+(function () {
+  'use strict';
+  const KEY = 'styler-booth-server';
+  const okUrl = (u) => /^https:\/\/[^/?#\s]+(\/[^?#\s]*)?$/.test(u) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(u);
+  const load = () => { try { const c = JSON.parse(localStorage.getItem(KEY) || 'null'); return c && okUrl(c.url) && c.code ? c : null; } catch (e) { return null; } };
+  const save = (c) => localStorage.setItem(KEY, JSON.stringify({ url: c.url, code: c.code, name: c.name || '', sync: !!c.sync }));
+  const forget = () => { try { localStorage.removeItem(KEY); } catch (e) {} if (window.GFStore) window.GFStore.del('syncbase'); };
+  async function call(path, o) {
+    o = o || {}; const c = o.creds || load(); if (!c) throw Object.assign(new Error('Not signed in to a server.'), { code: 'not_granted' });
+    let r;
+    try { r = await fetch(c.url.replace(/\/+$/, '') + path, { method: o.method || (o.body ? 'POST' : 'GET'), signal: o.signal, headers: Object.assign({ authorization: 'Bearer ' + c.code }, o.body ? { 'content-type': 'application/json' } : {}), body: o.body ? JSON.stringify(o.body) : undefined, credentials: 'omit', referrerPolicy: 'no-referrer' }); }
+    catch (e) { throw Object.assign(new Error('No answer from ' + new URL(c.url).host + '. Check the connection and the address.'), { code: o.signal && o.signal.aborted ? 'cancelled' : 'offline' }); }
+    let d = null; try { d = await r.json(); } catch (e) {}
+    if (r.ok && d) return d;
+    const er = (d && d.error) || {}; throw Object.assign(new Error(er.message || 'The server answered with status ' + r.status + '.'), { status: r.status, data: d, code: r.status === 401 ? 'not_granted' : r.status === 402 || r.status === 429 ? 'rate_limited' : er.code || 'failed' });
+  }
+  window.GFServer = { load, save, forget, call, okUrl };
+
+  /* ---- sync: the profile is joined three ways (js/merge.js), a picture is sent only when it changed ---- */
+  const st = { busy: false, at: 0, err: '', again: false }; let timer = 0;
+  const say = () => window.dispatchEvent(new Event('gf-sync'));
+  const sum = async (s) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].slice(0, 8).map((b) => b.toString(16).padStart(2, '0')).join('');
+  const J = JSON.stringify;
+  async function round() {
+    const A = window.GoFigureApp, base = (await window.GFStore.get('syncbase')) || null, far = await call('/v1/closet'), seen = A.state.me.updated || 0;
+    const mine = JSON.parse(J(A.state.me)), theirs = far.profile ? far.profile.me : {}, m = window.GFMerge(base && base.me, mine, theirs);
+    const cuts = Object.assign({}, A.cuts); for (const a in m.renamed) if (cuts[a]) { cuts[m.renamed[a]] = cuts[a]; delete cuts[a]; }
+    // the pictures: the same rule, by their sums
+    const had = (base && base.pics) || {}, there = {}; far.pics.forEach((p) => { there[p.id] = p.sum; });
+    const pics = {}, send = [], get = [];
+    for (const p of m.me.pieces) {
+      const h = cuts[p.id] ? await sum(cuts[p.id].url) : '', t = there[p.id] || '';
+      if (h === t) { if (h) pics[p.id] = h; } else if (t && (!h || h === had[p.id])) { get.push(p.id); pics[p.id] = t; } else { send.push(p.id); pics[p.id] = h; }
+    }
+    for (const id of send) await call('/v1/pics/' + encodeURIComponent(id), { method: 'PUT', body: { sum: pics[id], pic: cuts[id] } });
+    for (const id of get) { const r = await call('/v1/pics/' + encodeURIComponent(id)), v = window.GFStore.cleanPic(r.pic); if (v) cuts[id] = v; }
+    const units = base && base.units === A.state.units && far.profile ? far.profile.units : A.state.units;
+    const keep = new Set(m.me.pieces.map((p) => p.id)), stale = Object.keys(there).some((id) => !keep.has(id));
+    if (J(m.me) !== J(theirs) || !far.profile || far.profile.units !== units || stale) await call('/v1/closet', { method: 'PUT', body: { rev: far.rev, profile: { v: 3, units, me: m.me }, pics: [...keep] } });
+    if ((A.state.me.updated || 0) !== seen) return false; // changed here while this ran: once more, with the new state
+    A.takeProfile({ v: 3, units, me: m.me }, cuts, J(m.me) !== J(mine));
+    await window.GFStore.set('syncbase', { me: JSON.parse(J(m.me)), units, pics });
+    return true;
+  }
+  async function now() {
+    const c = load(), A = window.GoFigureApp; if (!c || !c.sync || !A || A.safe()) return; if (st.busy) { st.again = true; return; }
+    if (A.editing()) return later(8000);
+    st.busy = true; st.err = ''; say();
+    try { for (let i = 0; i < 4; i++) { try { if (await round()) break; } catch (e) { if (e.status !== 409 || i === 3) throw e; } } st.at = Date.now(); }
+    catch (e) { st.err = e.message; }
+    st.busy = false; say(); if (st.again) { st.again = false; later(500); }
+  }
+  const later = (ms) => { clearTimeout(timer); timer = setTimeout(now, ms); };
+  window.GFSync = { now, state: st };
+  window.addEventListener('gf-ready', () => later(1200));
+  window.addEventListener('gf-saved', () => later(4000));
+  window.addEventListener('online', () => later(1000));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) later(800); });
+
+  /* An invitation link: …/go-figure/#join=<address>~<code>. The part after # is never sent to a server. It is used only after a yes. */
+  window.addEventListener('gf-ready', () => {
+    const m = /^#join=(.+)~([\w-]+)$/.exec(location.hash); if (!m) return; history.replaceState(null, '', location.pathname + location.search);
+    let url = ''; try { url = decodeURIComponent(m[1]); } catch (e) {} if (!okUrl(url)) return;
+    const d = window.GFBox('joinbox', 'Sign in', '<p>This link signs you in to the Go Figure server <b></b>.</p><p>It gives you AI answers without a key of your own. The words and photos that you give the AI go through this server. Continue only if you know who sent you the link.</p><p class="say" role="status"></p><div class="acts-row"><button type="button" class="btn solid" data-yes>Sign in</button></div>');
+    d.querySelector('b').textContent = new URL(url).host;
+    d.querySelector('[data-yes]').onclick = async (ev) => { ev.target.disabled = true; try { const me = await call('/v1/me', { creds: { url, code: m[2] } }); save({ url, code: m[2], name: me.name }); window.GoFigureAI.useServer(); } catch (e) { d.querySelector('.say').textContent = e.message; ev.target.disabled = false; } };
+  });
+})();

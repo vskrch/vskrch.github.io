@@ -1,0 +1,30 @@
+/* The boxes of js/bulk.js, js/backup.js, js/tryon.js and js/server.js */
+.gfbox { width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; border: 0; border-radius: 18px; padding: 22px 24px; background: #fff; color: #000; font: 400 14px/1.5 var(--text); }
+.gfbox::backdrop { background: rgba(0, 0, 0, 0.45); }
+.gfbox [hidden] { display: none !important; }
+.gfbox .gfhead { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.gfbox h2 { font: 400 34px/1 var(--display); text-transform: uppercase; letter-spacing: 0.02em; margin: 0 0 10px; }
+.gfbox h3 { font: 600 15px/1.3 var(--text); margin: 18px 0 4px; }
+.gfbox p { margin: 0 0 10px; }
+.gfbox .field { border: 1px solid rgba(0, 0, 0, 0.3); font-size: 16px; }
+.gfbox .m { color: var(--ink2); font-size: 13px; }
+.gfbox .say { font-weight: 600; margin: 10px 0 0; min-height: 20px; }
+.gfbox .ck { display: flex; gap: 8px; margin: 12px 0; align-items: flex-start; }
+.gfbox input[type="checkbox"] { width: 20px; height: 20px; flex: none; margin: 0; accent-color: #000; }
+.gfbox label.btn:focus-within, .gfbox label.btn:focus-visible { outline: 2px solid #000; outline-offset: 2px; }
+#bulkbar { width: 100%; height: 6px; accent-color: #000; }
+.gfrows { list-style: none; margin: 8px 0; padding: 0; }
+.gfrows li { display: grid; grid-template-columns: 24px 84px 1fr; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid rgba(0, 0, 0, 0.12); }
+.gfrows li.off img, .gfrows li.off > div { opacity: 0.4; }
+.gfrows img { width: 84px; height: 84px; object-fit: contain; background: #f2f2f2; border-radius: 10px; }
+.gfrows .two { display: flex; gap: 8px; margin-top: 6px; }
+.gfrows .two select { flex: 1; min-width: 0; }
+.gfrows input[type="color"] { width: 48px; height: 44px; padding: 4px; border: 1px solid rgba(0, 0, 0, 0.3); border-radius: 10px; background: #fff; flex: none; }
+.gfrows .say { display: block; margin: 4px 0 0; min-height: 0; font-weight: 400; }
+.gfrows li.chk .say { color: #8a3b00; font-weight: 600; }
+.gffoot { position: sticky; bottom: -22px; margin: 0 -24px -22px; padding: 12px 24px 16px; background: #fff; border-top: 1px solid rgba(0, 0, 0, 0.12); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.gffoot .m { flex: 1 1 220px; }
+#trypic, #tryres { display: block; max-width: 100%; max-height: 56dvh; border-radius: 12px; margin: 12px auto; }
+#facecv { display: block; width: min(100%, 300px); margin: 0 auto 8px; border-radius: 12px; touch-action: none; cursor: grab; }
+.facethumb { display: block; height: 120px; margin: 4px 0 10px; }
+.gfbox input[type="range"] { width: 100%; accent-color: #000; }

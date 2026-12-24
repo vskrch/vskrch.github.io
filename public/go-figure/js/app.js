@@ -22,6 +22,7 @@
   /* the name of the page is the title of the artifact: a person who copies the page renames the copy, and the code stays as it is. A long title: the first name stays */
   const TITLE = (() => { let t = ''; try { t = String(document.title || '').replace(/[<>&"\\\n]/g, '').trim().slice(0, 60); } catch (e) {} return t || 'Go Figure'; })();
   const NAME = TITLE.length >= 2 && TITLE.length <= 18 ? TITLE : 'Go Figure';
+  const MAXP = 400;   /* items in one closet */
   const LS = 'styler-booth-1', LS_OLD = 'styler-plate-3'; let crash4 = false;
   /* safe: what was saved could not be opened (the reason). The page then shows an example person, and saves nothing over the saved profile */
   let safe = '', claudeAsked = false;
@@ -433,7 +434,7 @@
     state.me = { sex: me.sex === 'm' ? 'm' : 'w', skin: me.skin && okHex(me.skin.hex) ? { hex: me.skin.hex.toLowerCase(), at: String(me.skin.at || '').slice(0, 10) } : null, tone: S.cleanTone(me.tone),
       log: Array.isArray(me.log) ? me.log.filter(e => e && okHex(e.hex)).slice(-120).map((e, i) => ({ id: String(e.id || 'r' + i).slice(0, 14), at: /^\d{4}-\d\d-\d\d$/.test(e.at) ? e.at : S.today(), hex: e.hex.toLowerCase(), zone: String(e.zone || 'cheek').slice(0, 12), even: +e.even || 0, note: String(e.note || '').slice(0, 140), w: e.w ? 1 : 0 })) : [],
       m: me.m && S.FIELDS.every(f => +me.m[f.id] > 0) ? S.FIELDS.reduce((o, f) => (o[f.id] = cl(Math.round(+me.m[f.id]), f.min, f.max), o), {}) : null,
-      pieces: Array.isArray(me.pieces) ? me.pieces.map(S.cleanPiece).filter(Boolean).slice(0, 160) : [], updated: +me.updated || 0, taste: cleanTaste(me.taste), learn: cleanLearn(me.learn), shop: cleanShop(me.shop), kept: cleanKept(me.kept), warmth: cl(Math.round(+me.warmth || 0), -2, 2), city: typeof me.city === 'string' ? me.city.replace(/[<>"&]/g, '').trim().slice(0, 40) : '', cityAsked: me.cityAsked === true, nots: window.SP && SP.cleanNots ? SP.cleanNots(me.nots) : [],
+      pieces: Array.isArray(me.pieces) ? me.pieces.map(S.cleanPiece).filter(Boolean).slice(0, MAXP) : [], updated: +me.updated || 0, taste: cleanTaste(me.taste), learn: cleanLearn(me.learn), shop: cleanShop(me.shop), kept: cleanKept(me.kept), warmth: cl(Math.round(+me.warmth || 0), -2, 2), city: typeof me.city === 'string' ? me.city.replace(/[<>"&]/g, '').trim().slice(0, 40) : '', cityAsked: me.cityAsked === true, nots: window.SP && SP.cleanNots ? SP.cleanNots(me.nots) : [],
       /* which measurements were estimated from a photo; and what Claude sent from a chat: a palette and a note */
       est: me.est && typeof me.est === 'object' ? S.FIELDS.reduce((o, f) => { if (me.est[f.id]) o[f.id] = 1; return o; }, {}) : {},
       palette: Array.isArray(me.palette) ? me.palette.filter(x => x && okHex(x.hex) && S.W[x.n]).slice(0, 8).map(x => ({ n: x.n, hex: x.hex.toLowerCase(), why: String(x.why || '').slice(0, 160) })) : [],
@@ -456,8 +457,12 @@
   /* Small cut-out pictures of the person's own clothes, by the id of the item. They stay in this browser: they are not part of the profile that goes to the account. */
   const LS_CUT = LS + '-cuts', cuts = {};
   try { const c = JSON.parse(localStorage.getItem(LS_CUT) || '{}'); if (c && typeof c === 'object') Object.keys(c).forEach(k => { const v = c[k]; if (v && typeof v.url === 'string' && /^data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+\/=]+$/.test(v.url) && v.w > 0 && v.h > 0) cuts[k] = { url: v.url, w: +v.w, h: +v.h, card: !!v.card }; }); } catch (e) {}
-  function saveCuts() { const have = {}; state.me.pieces.forEach(p => { have[p.id] = 1; }); Object.keys(cuts).forEach(k => { if (!have[k]) delete cuts[k]; }); const keep = Object.assign({}, cuts), keys = Object.keys(keep);
-    for (let i = 0; i <= keys.length; i++) { try { localStorage.setItem(LS_CUT, JSON.stringify(keep)); return true; } catch (e) { if (i < keys.length) delete keep[keys[i]]; } } return false; }   /* no room in the browser: the oldest pictures are not saved, and the page still shows them until it is closed */
+  function saveCuts() { const have = {}; state.me.pieces.forEach(p => { have[p.id] = 1; }); Object.keys(cuts).forEach(k => { if (!have[k]) delete cuts[k]; });
+    window.GFStore.savePics(cuts).then(ok => { if (ok) { try { localStorage.removeItem(LS_CUT); } catch (e) {} return; }
+      const keep = Object.assign({}, cuts), keys = Object.keys(keep);   /* no database in this browser: as many pictures as localStorage takes */
+      for (let i = 0; i <= keys.length; i++) { try { localStorage.setItem(LS_CUT, JSON.stringify(keep)); return; } catch (e) { if (i < keys.length) delete keep[keys[i]]; } } }); }
+  /* the pictures come from the database a moment after the first picture of the page */
+  function loadCuts() { window.GFStore.pics().then(all => { if (safe || !all) return; let n = 0; state.me.pieces.forEach(p => { if (!cuts[p.id] && all[p.id]) { cuts[p.id] = all[p.id]; n++; } }); saveCuts(); if (n) redraw(); }).then(() => window.dispatchEvent(new Event('gf-ready'))); }
   /* What was sent to Claude (lab/flow/SPEC.md S21): the text of the last 20 requests, kept in this browser only, never in the account. Photos are not kept, only their number.
      chat: a message that the person copied for a Claude chat (it reaches Claude only if they paste it there). */
   const LS_SENT = LS + '-sent', LS_WIPE = LS + '-wipe', SENT_MAX = 20, SENT_LEN = 12000; let sentLog = [], wiped = false;
@@ -482,7 +487,7 @@
       const k = Math.min(1, 300 / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k)); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); return { url: c.toDataURL('image/jpeg', 0.8), w: c.width, h: c.height, card: true, cols: null }; } catch (e) { return null; } }
   function saveLocal() { if (wiped || safe) return true; try { localStorage.setItem(LS, JSON.stringify(Object.assign(payload(), { who: state.who, act: state.act, cloth: state.cloth, sel: state.sel, wear: state.wear }))); return true; } catch (e) { return false; } }
   let saveTimer = 0, saving = false, dirty = false;
-  function persist(mine) { if (safe) return; if (mine) { wiped = false; state.me.updated = Date.now(); } const ok = saveLocal(); cap.saved = cap.ref ? 'account' : ok ? 'browser' : 'none'; if (cap.ref && mine) { dirty = true; clearTimeout(saveTimer); saveTimer = setTimeout(flush, 900); } }
+  function persist(mine) { if (safe) return; if (mine) { wiped = false; state.me.updated = Date.now(); } const ok = saveLocal(); if (mine) window.dispatchEvent(new Event('gf-saved')); cap.saved = cap.ref ? 'account' : ok ? 'browser' : 'none'; if (cap.ref && mine) { dirty = true; clearTimeout(saveTimer); saveTimer = setTimeout(flush, 900); } }
   async function flush() { if (saving || !dirty || !cap.ref || safe) return; saving = true; dirty = false; try { await cap.ref.set(payload()); } catch (e) { cap.saved = 'browser'; } saving = false; if (dirty) flush(); }
   async function initClaude() {
     try {
@@ -588,6 +593,8 @@
   function applyStage(how) { MV.note();
     const s = sceneFor(), sig = JSON.stringify(s.o); if (!stage) { paintFlat(s); return; }
     if (sig !== lastScene) { lastScene = sig; stage.setScene(s.o); }
+    /* the person's own face: only on their own profile, and only on a dressed figure */
+    if (stage.setFace) stage.setFace(window.GoFigureFace && isMe() && s.o.upper ? window.GoFigureFace.now() : null);
     /* a bust is lit square on, so the two halves of a comparison are lit alike; the standing figure is lit from one side, to give it form */
     const lamp = q.get('lamp') ? q.get('lamp').split(',').map(Number) : state.act >= 2 ? [-2.2, 0.8, 3.2, 1.7, 1.85] : [0, 1.1, 1.6, 1.15, 0.76]; if (stage.look.lamp.join() !== lamp.join()) stage.setLook({ lamp });
     const roll = rollNow(); if (stage.look.roll !== roll.id) { stage.setLook(roll.look); document.documentElement.style.setProperty('--wall', roll.r.c[0]); document.body.dataset.roll = roll.id; }
@@ -2884,7 +2891,7 @@
       '<hr><button role="menuitem" data-who="me"><span class="sw' + (me.skin ? '' : ' none') + '" style="' + (me.skin ? 'background:' + me.skin.hex : '') + '"></span><span class="t">My profile<span class="m">' + ([me.pieces.length ? me.pieces.length + (me.pieces.length === 1 ? ' item' : ' items') : '', me.m ? 'measurements' : '', me.skin ? 'skin colour' : '', me.taste ? 'style' : ''].filter(Boolean).join(' · ') || 'Nothing added yet') + '</span></span><span class="on">' + (isMe() ? '✓' : '') + '</span></button>' +
       ((has || me.taste) && isMe() ? '<button role="menuitem" data-hub' + (isPhone() ? ' data-hubmiss' : '') + '><span></span><span class="t">' + (isPhone() ? hubNow().t : 'Edit my profile') + '</span><span></span></button>' : '') +
       (has || me.updated || sentLog.length ? '<hr><button role="menuitem" data-know><span></span><span class="t">What the page knows about me</span><span></span></button><button role="menuitem" data-sentlog><span></span><span class="t">What was sent to Claude</span><span></span></button><button role="menuitem" data-wipe><span></span><span class="t">Delete everything</span><span></span></button>' : '') +
-      '<hr><button role="menuitem" data-ai><span></span><span class="t">AI settings<span class="m">' + (window.GoFigureAI && window.GoFigureAI.name ? 'Connected: ' + window.GoFigureAI.name : 'Claude, ChatGPT, Gemini and others') + '</span></span><span></span></button>' +
+      '<hr><button role="menuitem" data-backup><span></span><span class="t">Backup and sync<span class="m">A file, or several devices</span></span><span></span></button><button role="menuitem" data-ai><span></span><span class="t">AI settings<span class="m">' + (window.GoFigureAI && window.GoFigureAI.name ? 'Connected: ' + window.GoFigureAI.name : 'Claude, ChatGPT, Gemini and others') + '</span></span><span></span></button>' +
       /* r72: on a phone the top bar holds the button of the profile, and "About" is here */
       (isPhone() ? '<hr><button role="menuitem" data-about><span></span><span class="t">About Go Figure</span><span></span></button>' : '');
     document.body.appendChild(m); const f = m.querySelector('button'); if (f) f.focus();
@@ -2992,13 +2999,15 @@
     if (window.GoFigureAI) { window.GoFigureAI.forget(); try { delete window.claude; } catch (e) {} cap.sample = null; cap.none = true; const ab = $('aibtn'); if (ab) ab.textContent = 'Connect AI'; }
     askLeave(); state.asklog = []; state.askFail = '';
     [LS, LS_OLD, LS_CUT, LS_TODAY, LS_LATER, LS_ASKED, LS_DEMO, LS_SENT, LS_SWIPE].forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
-    Object.keys(cuts).forEach(k => delete cuts[k]); sentLog = []; dirty = false; clearTimeout(saveTimer); wiped = true;
+    if (window.GoFigureFace) window.GoFigureFace.forget(); Object.keys(cuts).forEach(k => delete cuts[k]); window.GFStore.clear(); try { sessionStorage.removeItem('styler-booth-img'); } catch (e) {} sentLog = []; dirty = false; clearTimeout(saveTimer); wiped = true;
     ['look', 'clooks', 'style', 'sel', 'cloth', 'logSel', 'deck', 'dial', 'partner', 'today', 'later', 'wearOf', 'wearX'].forEach(k => { if (state[k] && typeof state[k] === 'object') delete state[k].me; });
     state.yest = null; state.dayDone = false; state.cityAsk = null; state.draft = null; state.photo = null; state.body = state.hw = null; state.lookwant = ''; state.askmsg = '';
     applySaved({ v: 3, units: state.units, me: {} }); wiped = true;
   }
   async function wipe() {
-    const t0 = Date.now(), col = cap.col, st = cap.acct; wipeLocal();
+    const t0 = Date.now(), col = cap.col, st = cap.acct, far = window.GFServer.load();
+    let farErr = ''; if (far) { try { await window.GFServer.call('/v1/closet', { method: 'DELETE' }); } catch (e) { farErr = ' The copy on ' + new URL(far.url).host + ' was not deleted: ' + e.message + ' Sign in there again and repeat it.'; } window.GFServer.forget(); }
+    wipeLocal();
     /* the account: the record of the profile is replaced by the time of this deletion, the two other records are deleted */
     let acct = true; if (col) { try { await col.doc('styler-booth').set({ v: 3, wiped: t0 }); } catch (e) { acct = false; } for (const n of ['styler', 'styler-inbox']) { try { await col.doc(n).delete(); } catch (e) { acct = false; } } }
     /* the account was not reached, or it did not do all of it: this browser keeps the time, and nothing else, until the account is reached */
@@ -3006,6 +3015,7 @@
     closeSheet(); state.sub = {}; state.up = {};   /* r130: the page goes back to its first screen */
     if (isMe()) setWho(EX0); else { renderTop(); renderPlate(false); }
     if (state.act !== 3) go(3);
+    if (far) return slip(farErr ? 'Deleted in this browser.' + farErr : 'Everything is deleted, here and on the server.');
     slip(col && acct ? 'Everything is deleted.' : col || st === 'wait' || st === 'fail' ? 'Deleted in this browser. The page could not reach your Claude account. It deletes the copy there the next time that you open the page.' : st ? 'Everything is deleted in this browser.' : 'Everything is deleted.');
   }
   /* ---- my profile: three things to add, and Claude as the stylist ---- */
@@ -3354,17 +3364,19 @@
   }
   /* the kind that the page read from the outline goes into the item. It is a guess, and the page says so. */
   const useGuess = (d, g) => { if (!g || !S.HEMS[g.kind]) return false; d.kind = g.kind; if (S.HEMS[g.kind].some(x => x[0] === g.hem)) d.hem = g.hem; if (S.SLEEVES.some(x => x[0] === g.sleeve)) d.sleeve = g.sleeve; d.cut = (S.CUTS[g.kind] || []).some(x => x[0] === g.cut) ? g.cut : ''; return true; };
-  async function addPhotos(files) {
-    const list = [].slice.call(files, 0, 12); if (!list.length || state.adding) return; const before = JSON.stringify(state.me.pieces); let added = 0, named = 0, guessed = 0, inStyle = false; state.adding = { n: list.length, k: 0 }; state.draft = null;
-    for (const file of list) { state.adding.k++; slip('Working on photo ' + state.adding.k + ' of ' + state.adding.n + '…', null, true); if (state.act === 3 && isMe()) renderPlate(false);
-      let bmp = null; try { bmp = await createImageBitmap(file); } catch (e) {} if (!bmp) continue; const cut = cutFrom(bmp), cols = cut && cut.cols ? cut.cols : S.countCloth(bmp, { w: bmp.width, h: bmp.height, cx: 0.5, cy: 0.5, size: 0.42 }); if (!cols || !cols.length) continue;
-      const d = { id: newId(), kind: 'top', hem: 'hip', neck: 'crew', sleeve: 'long', cut: '', colours: cols, status: 'view', added: S.today(), name: 'x' }, res = await nameCloth(bmp); try { bmp.close(); } catch (e) {}
-      if (res && S.HEMS[res.kind]) { d.kind = res.kind; d.hem = res.hem; d.neck = res.neck; d.sleeve = res.sleeve; d.cut = typeof res.cut === 'string' ? res.cut : ''; d.cloth = clothFrom(res.name); named++; } else if (cut && useGuess(d, cut.guess) && cut.guess.p >= 0.6) guessed++; const cp = S.cleanPiece(d); if (!cp) continue;
-      cp.name = res && typeof res.name === 'string' && res.name.trim() ? S.cap1(res.name.trim()).slice(0, 60) : S.autoName(cp); state.me.pieces.unshift(cp); if (cut) cuts[cp.id] = { url: cut.url, w: cut.w, h: cut.h, card: cut.card }; added++; }
-    state.adding = null; if (added) { state.sel.me = state.me.pieces[0].id; delete state.style.me; delete state.look.me; const lk = outfitFromPhotos(state.me.pieces.slice(0, added)); if (lk) { const arr = state.clooks.me = state.clooks.me || []; arr.unshift(lk); if (arr.length > 8) arr.length = 8; state.style.me = 'claude'; state.look.me = lk.id; } if (state.act === 3 && state.sub && state.sub[3] === 'clothes') { if (lk) { const bk = state.subBack = state.subBack || { style: {}, shop: {} }; bk.style.me = { style: 'claude', look: lk.id }; inStyle = true; } state.look.me = null; } persist(true); saveCuts(); } if (isMe()) { lastScene = ''; applyStage(); renderPlate(false); renderMarks(false); renderCover(false); renderTop(); }
-    if (added) slip(added + (added === 1 ? ' item' : ' items') + ' added. ' + (named === added ? 'Claude (AI) named ' + (added === 1 ? 'it' : 'them') + ' from the ' + (added === 1 ? 'photo.' : 'photos.') : named ? 'Claude (AI) named ' + named + ' of them. Check the type of the others.' : guessed ? 'The type is a guess from the outline. Check it.' : 'Check the type of each item.')   /* r136: short */, () => { state.me.pieces = JSON.parse(before); state.sel.me = null; persist(true); if (isMe()) { lastScene = ''; applyStage(); renderPlate(false); renderMarks(false); renderCover(false); } slip('Removed again.'); });
-    else slip('The page could not open these photos.');
+  /* js/bulk.js reads the photos and shows them in one list to check */
+  function addPhotos(files) { state.draft = null; if (window.GoFigureBulk) window.GoFigureBulk.add(files); }
+  /* the checked items go into the closet, the first photo first: [{ d: the item without its number, name, cut }] */
+  function addPieces(list) {
+    const before = JSON.stringify(state.me.pieces); let added = 0, inStyle = false;
+    list.slice().reverse().forEach(x => { const cp = S.cleanPiece(Object.assign(x.d, { id: newId(), name: x.name || 'x' })); if (!cp || state.me.pieces.length >= MAXP) return; if (!x.name) cp.name = S.autoName(cp); state.me.pieces.unshift(cp); if (x.cut) cuts[cp.id] = x.cut; added++; });
+    if (!added) return slip('Nothing was added.');
+    state.sel.me = state.me.pieces[0].id; delete state.style.me; delete state.look.me; const lk = outfitFromPhotos(state.me.pieces.slice(0, added)); if (lk) { const arr = state.clooks.me = state.clooks.me || []; arr.unshift(lk); if (arr.length > 8) arr.length = 8; state.style.me = 'claude'; state.look.me = lk.id; }
+    if (state.act === 3 && state.sub && state.sub[3] === 'clothes') { if (lk) { const bk = state.subBack = state.subBack || { style: {}, shop: {} }; bk.style.me = { style: 'claude', look: lk.id }; inStyle = true; } state.look.me = null; }
+    persist(true); saveCuts(); redraw();
+    slip(added + (added === 1 ? ' item' : ' items') + ' added.', () => { state.me.pieces = JSON.parse(before); state.sel.me = null; persist(true); saveCuts(); redraw(); slip('Removed again.'); });
   }
+  function redraw() { if (!isMe()) return; lastScene = ''; applyStage(); renderPlate(false); renderMarks(false); renderCover(false); renderTop(); }
 
   /* ---- hands ---- */
   document.addEventListener('click', ev => {
@@ -3915,9 +3927,14 @@
     document.addEventListener('pointermove', ev => { if (!dr) return; if (!ev.buttons) return end(); const dx = ev.clientX - dr.x; if (!dr.on && Math.abs(dx) < 6) return; if (!dr.on) { dr.on = true; dr.r.style.scrollSnapType = 'none'; } dr.r.scrollLeft = dr.s - dx; });
     document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
     /* the press that ends a drag chooses nothing */ document.addEventListener('click', ev => { const r = ev.target && ev.target.closest ? ev.target.closest('#styles, #looks') : null; if (r && r.dataset.drag) { ev.preventDefault(); ev.stopImmediatePropagation(); } }, true); }
+  /* what the newer parts of the page may use (js/bulk.js, js/backup.js, js/server.js, js/tryon.js) */
+  window.GoFigureApp = { noteSent, applyStage: () => applyStage(), has3d: () => !!stage, bodyPhoto: f => jump(2, () => openBody(f)), readSkin: (hex, tone) => keepReading(hex, 0, 'Skin colour read from the face photo.', tone), S, state, cuts, MAX: MAXP, payload, isMe, setWho, slip, cutFrom, nameCloth, useGuess, clothFrom, addPieces, safe: () => safe, aiSees: () => !!cap.sample && cap.images !== false, editing: () => !!(state.draft || state.photo || state.start || state.confirmRm),
+    outfit: () => outfitNow().map(p => Object.assign({}, p, { hex: p.colours && p.colours[0] ? p.colours[0].hex : '' })),
+    /* a whole profile from a file or from the server. show: something on the page has changed. mine: it counts as a change by the person */
+    takeProfile: (p, pics, show, mine) => { applySaved(p); wiped = false; Object.keys(cuts).forEach(k => delete cuts[k]); Object.assign(cuts, pics); saveCuts(); if (show) { state.sel.me = null; delete state.look.me; state.confirmRm = null; } if (mine) persist(true); else saveLocal(); if (show) redraw(); } };
   { const hot = window.claude && window.claude.hot; let begun = false; const fresh = JSON.stringify(state);
     const once = d => { if (begun) return; begun = true; try { start(d); } catch (e) { if (safe) throw e; safe = safeWhy(e);
       const f = JSON.parse(fresh); Object.keys(state).forEach(k => { delete state[k]; }); Object.assign(state, f); state.who = EX0; state.act = 3; state.intro = false; demo = null; early = false; lastScene = ''; start(null); } };
-    if (hot && hot.ready) { try { hot.ready(once); } catch (e) {} setTimeout(() => once(hot.data || {}), 1500); } else once((hot && hot.data) || {}); }
+    if (hot && hot.ready) { try { hot.ready(once); } catch (e) {} setTimeout(() => once(hot.data || {}), 1500); } else once((hot && hot.data) || {}); loadCuts(); }
 })();
 

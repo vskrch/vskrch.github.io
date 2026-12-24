@@ -1850,7 +1850,7 @@ void main(){
 in vec2 vUv;
 uniform sampler2D tG0, tG1;
 uniform int uFrame;
-uniform ivec4 uLay;            /* lighting scale k, G width, G height, spare */
+uniform ivec4 uLay;            /* lighting scale k, G width, G height, 1: a quick walk with long steps, for a figure that turns */
 layout(location = 0) out vec4 o0;   /* lamp, room and grey bounce, bounce off a scarf, 1 */
 layout(location = 1) out vec4 o1;   /* bounce off skin, off the upper cloth, off the lower cloth, off the outer layer */
 uint hsh(uint x){ x ^= x >> 16; x *= 0x7feb352dU; x ^= x >> 15; x *= 0x846ca68bU; x ^= x >> 16; return x; }
@@ -1863,10 +1863,11 @@ vec2 seq(uint seed, int salt){
 float shadow(vec3 ro, vec3 rd, float tmax){
   vec2 bt = boxT(ro, rd); if (!(bt.y > max(bt.x, 0.0) && bt.x < tmax)) return 1.0;
   float t = max(bt.x, 0.004); float te = min(tmax, bt.y);
-  for (int i = 0; i < 48; i++) {
+  int cap = uLay.w > 0 ? 16 : 48; float mul = uLay.w > 0 ? 1.0 : 0.85, low = uLay.w > 0 ? 0.008 : 0.0022;
+  for (int i = 0; i < cap; i++) {
     float h = mapFig(ro + rd*t);
     if (h < 0.0007) return 0.0;
-    t += max(h*0.85, 0.0022);
+    t += max(h*mul, low);
     if (t > te) break;
   }
   return 1.0;
@@ -1904,10 +1905,11 @@ void main(){
   vec2 bt = boxT(bo, bd);
   if (bt.y > max(bt.x, 0.0)) {
     float tt = max(bt.x, 0.003), te = min(bt.y, 3.0);
-    for (int i = 0; i < 44; i++) {
+    int cap = uLay.w > 0 ? 14 : 44; float mul = uLay.w > 0 ? 1.0 : 0.85, low = uLay.w > 0 ? 0.01 : 0.0025;
+    for (int i = 0; i < cap; i++) {
       float h = mapFig(bo + bd*tt);
       if (h < 0.0009) { tb1 = tt; break; }
-      tt += max(h*0.85, 0.0025);
+      tt += max(h*mul, low);
       if (tt > te) break;
     }
   }
@@ -1975,6 +1977,27 @@ vec3 backdrop(vec3 p){
   float two = clamp(uPaint.z*(0.5 + 2.2*(b - 0.5) + 1.4*(0.5 - a)), 0.0, 1.0);
   return mix(col, uWall2 * (1.0 + uPaint.x*0.8*cloud), two);
 }
+/* the person's own face on the front of the head, from js/face.js. The picture holds the face divided by its mean skin colour, so it follows every reading of the skin */
+uniform sampler2D tFace;
+uniform vec4 uFace;            /* 1 when there is one, the height of the top of the head, the height of the head, the angle of the figure */
+uniform vec4 uHair;            /* the colour of the hair painted on the head, and 1 when it is painted */
+uniform vec3 uFaceK;           /* the mean skin colour of the photo */
+vec3 faceTurn(vec3 d, float a){ float c = cos(a), s = sin(a); return vec3(c*d.x - s*d.z, d.y, s*d.x + c*d.z); }
+vec3 faced(vec3 alb, vec3 p, vec3 n){
+  vec3 q = faceTurn(p - vec3(0.0, 0.0, 0.015), uFace.w) + vec3(0.0, 0.0, 0.015), m = faceTurn(n, uFace.w);
+  float v = (uFace.y - q.y)/uFace.z, a = abs(atan(q.x, q.z + 0.004))/3.14159265; if (v > 1.25) return alb;
+  vec3 skin = alb;
+  if (uHair.w > 0.5) {
+    /* the hairline: over the forehead, down in front of the ear, and to the nape */
+    float ang = atan(q.x, q.z + 0.004), edge = mix(0.27, 0.46, smoothstep(0.20, 0.36, a)); edge = mix(edge, 1.02, smoothstep(0.50, 0.66, a));
+    float st = wn(vec3(ang*26.0, v*2.2, 3.0)), h = smoothstep(edge + 0.035, edge - 0.035, v + 0.03*(st - 0.5));
+    alb = mix(alb, uHair.rgb*(0.72 + 0.56*st), h);
+  }
+  vec4 f = texture(tFace, vec2(0.5 + q.x/(0.8*uFace.z), v/1.1));
+  float w = f.a * smoothstep(0.12, 0.42, m.z) * step(0.0, v) * step(v, 1.1);
+  vec3 lin = f.rgb*f.rgb*(f.rgb*0.305306011 + 0.682171111) + f.rgb*0.012522878;
+  return mix(alb, skin*clamp(lin/max(uFaceK, vec3(0.01)), 0.0, 2.6), w);
+}
 vec3 shadeAt(ivec2 px, vec2 uv){
   ivec2 gs = textureSize(tG0, 0);
   vec4 g0 = texelFetch(tG0, px, 0), g1 = texelFetch(tG1, px, 0);
@@ -2011,6 +2034,7 @@ vec3 shadeAt(ivec2 px, vec2 uv){
   /* tights are thin where the leg faces you and denser toward its edges */
   float tg = id < 1.5 ? g1.z * mix(1.0, 0.62 + 0.38*pow(1.0 - max(dot(n, -rd), 0.0), 1.3), step(g1.z, 0.9)) : 0.0;
   vec3 alb = id < 1.5 ? mix(skinHere, uTights, tg) : id < 2.5 ? mix(up, uUp2, g1.z) : id < 3.5 ? mix(uLow, uLow2, g1.z) : id < 4.5 ? vec3(0.42) : id < 5.5 ? backdrop(p) : outer ? mix(uOut, uOut2, g1.z) : id < 7.5 ? mix(uShoe, uSole, g1.z) : id < 9.5 ? mix(id < 8.5 ? uBag : uBelt, uMetal, g1.z) : id < 10.5 ? mix(uHat, uHat2, g1.z) : mix(uScarf, uScarf2, g1.z);
+  if (uFace.x > 0.5 && id < 1.5) alb = faced(alb, p, n);
   if (id > 4.5 && id < 5.5 && n.z > 0.85 && uInk.x > 0.001) {
     vec2 wuv = (p.xy - uWallRect.xy) * uWallRect.zw;
     if (wuv.x > 0.0 && wuv.x < 1.0 && wuv.y > 0.0 && wuv.y < 1.0) alb = mix(alb, vec3(uInk.y), texture(tWall, vec2(wuv.x, 1.0 - wuv.y)).r * uInk.x);
@@ -2458,7 +2482,7 @@ void main(){
        when nothing has moved for stillMs. fast: this machine draws the fine picture within one frame, so it gets no draft.
        D: the buffers of the draft. shown: the buffer whose picture is on the screen. xf: the draft gives way to the fine picture. */
     this.dOn = opts.draft !== false; this.dPx = opts.draftPx || 110000; this.dFix = !!opts.draftPx; this.dMax = 240000; this.dTop = opts.draftPx ? 0 : 560000; this._dl = 0; this.rows = opts.rows || 0; this.rowsFix = !!opts.rows; this.fast = false;
-    this.D = null; this.shown = null; this.xf = null; this.fineOK = false; this.fineY = 0; this.lY = 0; this._tCh = 0; this.stillMs = opts.stillMs != null ? opts.stillMs : 110; this.dIter = 16; this._hv = null; this.dirtyC = true; this._ds = 0; this._dq = 0; this._dk = 0; this.dK = 2; this._late = 0; this.noFence = false;
+    this.D = null; this.shown = null; this.xf = null; this.fineOK = false; this.fineY = 0; this.lY = 0; this._tCh = 0; this.stillMs = opts.stillMs != null ? opts.stillMs : 110; this.dIter = 16; this._hv = null; this.dirtyC = true; this._ds = 0; this._dq = 0; this._dk = 0; this.dK = 2; this.dN = 1; this._dS = 0; this._late = 0; this.noFence = false;
     this.frame = 0; this.dirtyG = true; this.dirtyL = true; this.w = 0; this.h = 0; this.raf = 0; this.waiters = [];
     this.tr = null; this.cost = []; this.paused = false;
     /* finished pictures are kept, each under a name that says everything it shows. Asked for the same picture again, the stage shows it at once */
@@ -2552,6 +2576,16 @@ void main(){
   };
   /* paint a canvas on the wall: white where it is drawn. It fills what the lens sees through the given frame box. */
   /* tag: a name for what is painted, if the same painting can come again. Without one, every painting counts as new */
+  Stage.prototype._faceTex = function (src) {
+    const gl = this.gl; if (!this.faceTex) this.faceTex = gl.createTexture(); gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, this.faceTex);
+    if (src) { gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src); gl.generateMipmap(gl.TEXTURE_2D); } else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, src ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); gl.activeTexture(gl.TEXTURE0);
+  };
+  /* f: { img, mean, hair (a colour or ''), tag }, or null for the plain head */
+  Stage.prototype.setFace = function (f) {
+    if (!this.ok || (this.face ? this.face.tag : '') === (f ? f.tag : '')) return; if (f && this._faceOf !== f.img) { this._faceTex(f.img); this._faceOf = f.img; }
+    this.face = f || null; this.dirtyC = true; this.kick();
+  };
   Stage.prototype.setWall = function (source, box, tag) {
     const gl = this.gl; if (!this.ok) return; this.wallTag = tag || ('#' + (this._wv = (this._wv || 0) + 1)); gl.bindTexture(gl.TEXTURE_2D, this.wall);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, source); gl.generateMipmap(gl.TEXTURE_2D);
@@ -2596,7 +2630,7 @@ void main(){
   Stage.prototype._key = function (scene, col) {
     const sc = scene || this.scene, c = col || this.col, off = { bag: !sc.bag, belt: !sc.belt, metal: !sc.bag && !sc.belt, out: !sc.outer, out2: !sc.outer, low: !sc.lower, low2: !sc.lower, shoe: !sc.shoes, sole: !sc.shoes, tights: !sc.tights, hat: !sc.hat, hat2: !sc.hat, scarf: !sc.scarf, scarf2: !sc.scarf };
     const cols = Object.keys(c).filter(k => c[k] != null && !off[k]).sort().map(k => k + ':' + c[k]).join(',');
-    return JSON.stringify([this.w, this.h, sc, cols, this.look, this.frameBox, this.turn || 0, this.wallTag, this.wallRect, this.maxIter]);
+    return JSON.stringify([this.w, this.h, sc, cols, this.look, this.frameBox, this.turn || 0, this.wallTag, this.wallRect, this.maxIter, this.face ? this.face.tag : '']);
   };
   Stage.prototype._dropShots = function () { if (!this.shots) return; const gl = this.gl; this.shots.forEach(v => gl.deleteTexture(v.tex)); this.shots.clear(); this.poster = null; };
   Stage.prototype._keepShot = function (key) {
@@ -2678,7 +2712,7 @@ void main(){
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, Z ? Z.a : this.wall); gl.uniform1i(this.pG.u.tZ, 0); gl.uniform1f(this.pG.u.uZon, Z ? 1 : 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3); if (part) gl.disable(gl.SCISSOR_TEST);
   };
-  Stage.prototype._renderL = function (T, G, c, frame, k, alpha, y0, y1) {
+  Stage.prototype._renderL = function (T, G, c, frame, k, alpha, y0, y1, quick) {
     const gl = this.gl, P = this.pL, part = y1 != null;
     gl.bindFramebuffer(gl.FRAMEBUFFER, T.f); gl.viewport(0, 0, T.w, T.h); if (part) { gl.enable(gl.SCISSOR_TEST); gl.scissor(0, y0, T.w, Math.max(1, y1 - y0)); }
     gl.enable(gl.BLEND); gl.blendColor(0, 0, 0, alpha || 1 / (frame + 1)); gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA);
@@ -2686,7 +2720,7 @@ void main(){
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, G.a); gl.uniform1i(P.u.tG0, 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, G.b); gl.uniform1i(P.u.tG1, 1);
     /* each pass draws fresh samples, also when the count starts again: light carried through a turn must not repeat its own grain */
-    if (!part || y0 === 0) this.seqN = ((this.seqN || 0) + 1) % 16384; gl.uniform1i(P.u.uFrame, this.seqN); gl.uniform4i(P.u.uLay, k, G.w, G.h, 0);
+    if (!part || y0 === 0) this.seqN = ((this.seqN || 0) + 1) % 16384; gl.uniform1i(P.u.uFrame, this.seqN); gl.uniform4i(P.u.uLay, k, G.w, G.h, quick ? 1 : 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.BLEND); if (part) gl.disable(gl.SCISSOR_TEST);
   };
   Stage.prototype._compose = function (T, G, L, c, frame, k, col, look, box, o) {
@@ -2694,6 +2728,8 @@ void main(){
     gl.bindFramebuffer(gl.FRAMEBUFFER, T ? T.f : null); gl.viewport(0, 0, G.w, G.h); gl.useProgram(P.p); this._common(P, c);
     [G.a, G.b, L.a, L.b, this.wall].forEach((t, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); });
     gl.uniform1i(u.tG0, 0); gl.uniform1i(u.tG1, 1); gl.uniform1i(u.tL0, 2); gl.uniform1i(u.tL1, 3); gl.uniform1i(u.tWall, 4);
+    if (!this.faceTex) this._faceTex(); gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, this.faceTex); gl.uniform1i(u.tFace, 5); gl.activeTexture(gl.TEXTURE0);
+    { const F = this.face, g = c.garm, Yb = c.body.Y; gl.uniform4f(u.uFace, F ? 1 : 0, Yb.top + g[80] + g[81], Yb.top - Yb.chin, c.turn || 0); const hr = F && F.hair ? hexLin(F.hair) : [0, 0, 0]; gl.uniform4f(u.uHair, hr[0], hr[1], hr[2], F && F.hair ? 1 : 0); gl.uniform3fv(u.uFaceK, hexLin(F ? F.mean : '#808080')); }
     const upA = hexLin(col.upA || '#808080'), upB = hexLin(col.upB || col.upA || '#808080');
     gl.uniform3fv(u.uSkin, hexLin(col.skin)); gl.uniform3fv(u.uSkinB, hexLin(col.skinB || col.skin)); gl.uniform3fv(u.uUpA, upA); gl.uniform3fv(u.uUpB, upB); gl.uniform3fv(u.uUp2, hexLin(second(col.up2, col.upA, c.garm[32]))); gl.uniform3fv(u.uLow, hexLin(col.low || '#808080')); gl.uniform3fv(u.uLow2, hexLin(second(col.low2, col.low, c.garm[33]))); gl.uniform3fv(u.uOut, hexLin(col.out || '#808080')); gl.uniform3fv(u.uOut2, hexLin(second(col.out2, col.out, c.garm[34]))); gl.uniform3fv(u.uShoe, hexLin(col.shoe || '#1c1c1c')); gl.uniform3fv(u.uSole, hexLin(col.sole || '#ece8df')); gl.uniform3fv(u.uBag, hexLin(col.bag || '#1c1c1c')); gl.uniform3fv(u.uBelt, hexLin(col.belt || '#1c1c1c')); gl.uniform3fv(u.uMetal, hexLin(col.metal || '#c9c4b8')); gl.uniform3fv(u.uTights, hexLin(col.tights || '#161618')); if (u.uHat) gl.uniform3fv(u.uHat, hexLin(col.hat || '#1c1c1c')); if (u.uHat2) gl.uniform3fv(u.uHat2, hexLin(col.hat2 || col.hat || '#1c1c1c')); if (u.uScarf) gl.uniform3fv(u.uScarf, hexLin(col.scarf || '#8a8b8e')); if (u.uScarf2) gl.uniform3fv(u.uScarf2, hexLin(second(col.scarf2, col.scarf || '#8a8b8e', c.garm[30 * 4 + 1])));
     const lay = o.lay;
@@ -2765,8 +2801,8 @@ void main(){
      A machine that is in time at dMax goes on in steps of 1.25, up to dTop and under 40 % of the pixels of the fine picture: more pixels, less blur.
      Above 240000 a frame over 25 ms, two times, takes the last step back and ends the climb. */
   Stage.prototype._dAdapt = function (ms) {
-    /* the light costs most of a draft: before the shapes lose pixels, the light goes to a coarser grid (measured on an M2 Max: 60 to 118 ms for one pass at 2) */
-    if (ms > 24 && this.D && this.D.k < 4) { if (++this._dk >= 2) { this._dk = 0; this.dK = this.D.k + 1; this._dNew = true; } return; }
+    /* the light costs most of a draft: before the shapes lose pixels, the light goes to a coarser grid, and then a part of it is brought up to date in each frame */
+    if (ms > 24 && this.D && this.dN < 4) { if (++this._dk >= 2) { this._dk = 0; if (this.D.k < 4) { this.dK = this.D.k + 1; this._dNew = true; } else this.dN *= 2; } return; }
     this._dk = 0;
     if (ms > 42) { this._dq = 0; this._dl = 0; if (++this._ds >= 2 && this.dPx > 50000) { this._ds = 0; this.dPx = Math.max(50000, Math.round(this.dPx * 0.7)); this.dMax = this.dPx; this.dTop = 0; this._dNew = true; } return; }
     this._ds = 0;
@@ -2846,8 +2882,11 @@ void main(){
     if (D && D.live && D.frame < this.dIter && !(this.fineOK && this.shown === this.ldr && !this.xf)) {
       const cd = this._ctxD(D), n = D.carry || D.frame >= 9 ? 1 : 3;   /* while the figure turns, the light of the frame before stands in: one pass keeps it up to date */
      
-      for (let i = 0; i < n && D.frame < this.dIter; i++) { const f = D.frame, a = D.carry ? (f < 8 ? 0.28 : 1 / (f - 3)) : 0; this._renderL(D.L, D.G, cd, f, D.k, a); D.frame++; }
-      litD = true; if (D.frame >= 4) D.lOK = true;
+      for (let i = 0; i < n && D.frame < this.dIter; i++) { const f = D.frame, a = D.carry ? (f < 8 ? 0.28 : 1 / (f - 3)) : 0, N = this.dN, h = D.L.h;
+        if (calm && D.carry && f === 0) { const q = this._dS++ % N; if (N === 1) this._renderL(D.L, D.G, cd, f, D.k, a, null, null, true); else this._renderL(D.L, D.G, cd, f, D.k, 0.5, Math.floor(h * q / N), Math.floor(h * (q + 1) / N), true); }
+        else this._renderL(D.L, D.G, cd, f, D.k, a);
+        D.frame++; }
+      litD = true; if (D.frame >= 3) D.lOK = true;   /* a new draft gets 3 passes in its first frame. With 4 here, a figure that turned never carried its light, and each frame gathered all of it again */
     }
     let lay = null;
     if (this.lay) { const t = this.freeze != null ? this.freeze : cl((now - this.lay.t0) / this.lay.dur, 0, 1), e = 1 - Math.pow(1 - Math.pow(t, 1.5), 2.2), top = this.body.Y.neck + 0.03, span = s.upper === 'drape' ? 0.42 : top - 0.25 * this.body.H;

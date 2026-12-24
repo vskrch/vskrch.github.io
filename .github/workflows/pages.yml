@@ -29,6 +29,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+      - name: Test
+        run: node --test tests/build.test.mjs tests/go-figure.test.mjs
       - name: Build site
         run: node scripts/build.mjs
         env:

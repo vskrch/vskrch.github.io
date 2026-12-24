@@ -1,0 +1,19 @@
+{
+  // One AI key and one closet copy for the people you invite. See README.md.
+  "name": "go-figure",
+  "main": "src/index.mjs",
+  "compatibility_date": "2026-12-01",
+  "durable_objects": { "bindings": [{ "name": "LEDGER", "class_name": "Ledger" }, { "name": "CLOSET", "class_name": "Closet" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Ledger", "Closet"] }],
+  "vars": {
+    "ORIGIN": "https://vskrch.github.io",
+    "AI_PROVIDER": "openai",       // openai, anthropic or gemini
+    "AI_MODEL": "gpt-6.2-sol",
+    "PRICE_IN": "",                // US dollars for one million input tokens of AI_MODEL, from the price list of the provider. Required
+    "PRICE_OUT": "",               // the same for output tokens. Required
+    "IMAGE_PROVIDER": "",          // openai or gemini. Empty: no pictures of outfits on photos
+    "IMAGE_PRICE": "",             // US dollars counted for one picture. Take the high end of the price list. Required with IMAGE_PROVIDER
+    "MONTH_LIMIT": "10"            // US dollars for everybody together in one calendar month (UTC)
+  }
+  // Secrets, never in this file: ADMIN_TOKEN, AI_KEY, and IMAGE_KEY when the pictures come from another provider
+}
