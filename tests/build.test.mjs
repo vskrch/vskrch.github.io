@@ -3,13 +3,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { mkdtemp, readFile, access } from 'node:fs/promises';
+import { mkdtemp, readFile, access, rm } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   humanize, selectRepos, buildProjects, coverSvg, fetchRepos, renderIndex, main,
 } from '../scripts/build.mjs';
+import { scaleCss } from '../scripts/go-figure.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repo = (name, extra = {}) => ({
@@ -191,16 +193,35 @@ test('main falls back to projects.json when discovery finds no Pages repos', asy
   } finally { s.close(); }
 });
 
-test('go-figure: every file of the offline list exists, and the men\'s figure and the angle buttons are in the page', async () => {
-  const dir = path.join(ROOT, 'public', 'go-figure');
-  const sw = await readFile(path.join(dir, 'sw.js'), 'utf8');
-  const shell = JSON.parse(sw.match(/const SHELL = (\[[^\]]+\])/)[1].replaceAll("'", '"'));
-  for (const f of shell) await access(path.join(dir, f === './' ? 'index.html' : f));
-  const html = await readFile(path.join(dir, 'index.html'), 'utf8');
-  for (const s of ['src="ai.js"', 'href="manifest.webmanifest"', 'data-sex="m"', 'data-view="3.1415927"', 'data-spin', 'const FITM = ']) assert.ok(html.includes(s), s);
-  // every garment that a men's outfit names is in the library
-  const ids = new Set([...html.matchAll(/^ {4}K\('([a-z]+)'/gm)].map((m) => m[1]));
-  const men = html.slice(html.indexOf('const MEN = {'), html.indexOf('const MANKIT = {'));
+test('go-figure: the build scales the styles and stamps every file into the offline list', async () => {
+  const out = await mkdtemp(path.join(tmpdir(), 'gf-'));
+  try {
+    await main({ argv: ['--offline'], env: {}, root: ROOT, outDir: out, log() {}, warn() {} });
+    const dir = path.join(out, 'go-figure');
+    const sw = await readFile(path.join(dir, 'sw.js'), 'utf8');
+    const files = JSON.parse(sw.match(/const FILES = (\{.*\});/)[1]);
+    assert.match(sw, /const VERSION = '[0-9a-f]{12}';/);
+    const html = await readFile(path.join(dir, 'index.html'), 'utf8');
+    const used = [...html.matchAll(/(?:src|href)="((?:js|css)\/[^"]+|[\w-]+\.(?:webmanifest|png|svg))"/g)].map((m) => m[1]);
+    assert.ok(used.length >= 15);
+    for (const f of [...used, 'index.html']) {
+      assert.ok(files[f], `${f} is in the offline list`);
+      assert.equal(createHash('sha256').update(await readFile(path.join(dir, f))).digest('hex').slice(0, 16), files[f], f);
+    }
+    assert.ok(!files['sw.js']);
+    assert.doesNotMatch(html, /<script>|<style/, 'no inline code');
+  } finally { await rm(out, { recursive: true, force: true }); }
+});
+
+test('go-figure: scaleCss changes sizes and leaves conditions, strings, urls and zero alone', () => {
+  assert.equal(scaleCss('a{width:10px;margin:0px -4px}'), 'a{width:calc(var(--k, 1) * 10px);margin:0px calc(var(--k, 1) * -4px)}');
+  for (const same of ['@media (max-width: 700px) {}', 'a{content:"5px"}', 'a{background:url(x5px.png)}', '/* 5px */', '@font-face{size-adjust:5px}', 'a{top:calc(var(--k, 1) * 6px)}']) assert.equal(scaleCss(same), same);
+});
+
+test("go-figure: every garment that a men's outfit names is in the library", async () => {
+  const kits = await readFile(path.join(ROOT, 'public', 'go-figure', 'js', 'kits.js'), 'utf8');
+  const ids = new Set([...kits.matchAll(/^ {4}K\('([a-z]+)'/gm)].map((m) => m[1]));
+  const men = kits.slice(kits.indexOf('const MEN = {'), kits.indexOf('const MANKIT = {'));
   const used = [...men.matchAll(/\b[ltbsgeck]: '([a-z]+):/g)].map((m) => m[1]);
   assert.ok(used.length > 150);
   assert.deepEqual(used.filter((k) => !ids.has(k)), []);

@@ -1,14 +1,28 @@
 // Offline support for Go Figure. Scope: /go-figure/ only.
-// The saved copy is shown at once and refreshed in the background, so a new version appears at the next open.
+// Each version of the app is one cache that is filled completely or not at all, so files of two versions never mix.
+// scripts/go-figure.mjs writes the version and the file list (path -> first 16 hex digits of the SHA-256) into the two lines below.
+const VERSION = 'dev';
+const FILES = {};
 const PREFIX = 'go-figure-';
-const CACHE = `${PREFIX}v1`; // raise only when a file in SHELL is renamed or removed
-const SHELL = ['./', 'ai.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png', 'apple-touch-icon.png'];
+const CACHE = PREFIX + VERSION;
 const url = (p) => new URL(p, self.registration.scope).href;
 
+async function take(cache, p) {
+  const res = await fetch(url(p === 'index.html' ? './' : p), { cache: 'reload' });
+  if (!res.ok) throw new Error(`${p}: ${res.status}`);
+  const sum = new Uint8Array(await crypto.subtle.digest('SHA-256', await res.clone().arrayBuffer()));
+  // a server in the middle of a release can still give an old file: then this version is not installed, and the browser tries again later
+  if ([...sum.slice(0, 8)].map((b) => b.toString(16).padStart(2, '0')).join('') !== FILES[p]) throw new Error(`${p}: not the file of this version`);
+  await cache.put(url(p), res);
+}
+
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE)
-    .then((c) => c.addAll(SHELL.map((p) => new Request(url(p), { cache: 'reload' }))))
-    .then(() => self.skipWaiting()));
+  e.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    try { await Promise.all(Object.keys(FILES).map((p) => take(cache, p))); } catch (err) { await caches.delete(CACHE); throw err; }
+    // the first release kept everything in one cache and never waited: take over from it at once
+    if (await caches.has(`${PREFIX}v1`)) await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', (e) => {
@@ -18,20 +32,13 @@ self.addEventListener('activate', (e) => {
     .then(() => self.clients.claim()));
 });
 
+// the page asks for this when the person presses Reload
+self.addEventListener('message', (e) => { if (e.data === 'use-new-version') self.skipWaiting(); });
+
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || !req.url.startsWith(self.registration.scope)) return;
-  const key = req.mode === 'navigate' ? url('./') : req.url.split(/[?#]/)[0];
-  if (!SHELL.some((p) => url(p) === key)) return;
-  const fresh = fetch(key, { cache: 'no-cache' }).then(async (res) => {
-    if (!res.ok) return res;
-    const cache = await caches.open(CACHE), old = await cache.match(key), tag = (r) => r && (r.headers.get('etag') || r.headers.get('last-modified'));
-    const changed = old && tag(old) !== tag(res);
-    await cache.put(key, res.clone());
-    // the page on the screen is the old one: it offers a reload
-    if (changed && /\/$|\.js$/.test(key)) (await self.clients.matchAll()).forEach((c) => c.postMessage('new-version'));
-    return res;
-  });
-  e.waitUntil(fresh.catch(() => {}));
-  e.respondWith(caches.open(CACHE).then((c) => c.match(key)).then((hit) => hit || fresh));
+  const key = req.mode === 'navigate' ? 'index.html' : req.url.split(/[?#]/)[0].slice(self.registration.scope.length) || 'index.html';
+  if (!Object.hasOwn(FILES, key)) return;
+  e.respondWith(caches.open(CACHE).then((c) => c.match(url(key))).then((hit) => hit || fetch(req)));
 });
