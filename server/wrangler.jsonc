@@ -13,6 +13,7 @@
     "PRICE_OUT": "",               // the same for output tokens. Required
     "IMAGE_PROVIDER": "",          // openai or gemini. Empty: no pictures of outfits on photos
     "IMAGE_PRICE": "",             // US dollars counted for one picture. Take the high end of the price list. Required with IMAGE_PROVIDER
+    "SEARCH_PRICE": "",            // US dollars counted for one shop search ("Picked for you"): tokens of the pages it reads and the search fees. 0.15 to 0.50 is usual; look at your bill. Empty: no search
     "MONTH_LIMIT": "10"            // US dollars for everybody together in one calendar month (UTC)
   }
   // Secrets, never in this file: ADMIN_TOKEN, AI_KEY, and IMAGE_KEY when the pictures come from another provider

@@ -30,7 +30,7 @@ jobs:
         with:
           node-version: 24
       - name: Test
-        run: node --test tests/build.test.mjs tests/wearabouts.test.mjs tests/local.test.mjs tests/mcp.test.mjs tests/days.test.mjs
+        run: node --test tests/build.test.mjs tests/wearabouts.test.mjs tests/local.test.mjs tests/mcp.test.mjs tests/days.test.mjs tests/shop.test.mjs
       - name: Build site
         run: node scripts/build.mjs
         env:

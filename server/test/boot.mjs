@@ -21,7 +21,7 @@ export async function boot({ port, vars = {}, answer } = {}) {
   });
   await new Promise((ok) => ai.listen(0, '127.0.0.1', ok));
   const dir = await mkdtemp(path.join(tmpdir(), 'gf-server-')), at = port ?? await free(), url = `http://127.0.0.1:${at}`;
-  const set = { ORIGIN: 'https://vskrch.github.io http://localhost:8099', AI_PROVIDER: 'openai', AI_MODEL: 'm', PRICE_IN: '2', PRICE_OUT: '10', IMAGE_PROVIDER: 'openai', IMAGE_PRICE: '0.2', MONTH_LIMIT: '5', ADMIN_TOKEN: ADMIN, AI_KEY: 'sk-secret', TEST_HOST: `http://127.0.0.1:${ai.address().port}`, ...vars };
+  const set = { ORIGIN: 'https://vskrch.github.io http://localhost:8099', AI_PROVIDER: 'openai', AI_MODEL: 'm', PRICE_IN: '2', PRICE_OUT: '10', IMAGE_PROVIDER: 'openai', IMAGE_PRICE: '0.2', SEARCH_PRICE: '0.15', MONTH_LIMIT: '5', ADMIN_TOKEN: ADMIN, AI_KEY: 'sk-secret', TEST_HOST: `http://127.0.0.1:${ai.address().port}`, ...vars };
   const w = spawn(process.execPath, [path.join(ROOT, 'node_modules/wrangler/bin/wrangler.js'), 'dev', '--ip', '127.0.0.1', '--port', String(at), '--inspector-port', String(await free()), '--persist-to', dir, '--log-level', 'error', ...Object.entries(set).flatMap(([k, v]) => ['--var', `${k}:${v}`])], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1' }, detached: true });
   let log = ''; w.stdout.on('data', (d) => { log += d; }); w.stderr.on('data', (d) => { log += d; });
   const stop = async () => { try { process.kill(-w.pid, 'SIGTERM'); } catch { /* it has ended */ } ai.close(); ai.closeAllConnections(); await new Promise((r) => setTimeout(r, 500)); await rm(dir, { recursive: true, force: true, maxRetries: 5 }); };

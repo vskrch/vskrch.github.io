@@ -15,7 +15,7 @@
   }
   function prompt(items) {
     let n = 1; const lines = items.map((p) => '- ' + (p.pic ? 'Picture ' + ++n + ': ' : '') + p.name + ' (' + (p.kind === 'layer' ? 'jacket or coat' : p.kind) + (LEN[p.hem] && /top|skirt|trousers|dress|layer/.test(p.kind) ? ', ' + LEN[p.hem] : '') + (p.sleeve && /top|dress|layer/.test(p.kind) ? ', ' + p.sleeve + ' sleeves' : '') + (p.hex ? ', main colour ' + p.hex : '') + ')');
-    return 'Edit picture 1, a photo of one adult who asked to see an outfit on themselves. Change only the clothes. Keep the same face, hair, skin, body shape, height, pose, hands, background, light and camera.\nThe new clothes:\n' + lines.join('\n') + '\nWhere a picture of a garment is given, copy that real garment: its colour, pattern, fabric, neckline and buttons. Show normal, opaque, everyday clothing that fits this body as it is. Do not make the person slimmer, younger or different. Leave out what is outside the frame. Add no text, logo or other person.';
+    return 'Edit picture 1, a photo of one adult who asked to see an outfit on themselves. Change only the clothes. Keep the same face, hair, skin, body shape, height, pose, hands, background, light and camera.\nThe new clothes:\n' + lines.join('\n') + '\nWhere a picture of a garment is given, copy that real garment: its colour, pattern, fabric, neckline and buttons. If a person wears it in that picture, take only the garment and nothing of that person. Show normal, opaque, everyday clothing that fits this body as it is. Do not make the person slimmer, younger or different. Leave out what is outside the frame. Add no text, logo or other person.';
   }
   function judge(r) {
     if (!r || Number(r.people) !== 1) throw bad('The photo must show one person.');

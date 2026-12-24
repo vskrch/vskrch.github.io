@@ -3,6 +3,7 @@
 // Closet: the profile and the pictures of one person.
 import { DurableObject } from 'cloudflare:workers';
 import { mcp } from './mcp.mjs';
+import { readShop } from './reader.mjs';
 import '../../public/wearabouts/js/tryprompt.js'; // the same rules as in the page: globalThis.GFTry
 
 const MICRO = 1e6; // money is counted in whole millionths of a dollar
@@ -30,6 +31,8 @@ export class Ledger extends DurableObject {
     const p = this.one('SELECT person FROM connectors WHERE code = ?', code); if (!p) return null; const k = `mcp:${p.person}`, now = Date.now(), last = (this.recent.get(k) ?? []).filter((t) => now - t < 60000); if (last.length >= 60) return { fast: true };
     last.push(now); this.recent.set(k, last); this.sql.exec('UPDATE connectors SET used = ? WHERE person = ?', new Date().toISOString(), p.person); return { id: p.person };
   }
+  // at most n requests in a minute of one kind
+  slow(k, n) { const now = Date.now(), last = (this.recent.get(k) ?? []).filter((t) => now - t < 60000); if (last.length >= n) return false; last.push(now); this.recent.set(k, last); return true; }
   list() { return this.sql.exec('SELECT p.id, p.name, p.monthly, p.made, coalesce(s.micro, 0) AS micro, coalesce(s.calls, 0) AS calls FROM people p LEFT JOIN spent s ON s.person = p.id AND s.month = ? ORDER BY p.made', month()).toArray(); }
   who(code) { return this.one('SELECT p.id, p.name, p.monthly, coalesce(s.micro, 0) AS micro FROM people p LEFT JOIN spent s ON s.person = p.id AND s.month = ? WHERE p.code = ?', month(), code); }
   // Takes the highest possible cost before the AI is asked. If the server stops half-way, that cost stays counted, so the limit errs on the early side.
@@ -135,13 +138,29 @@ async function admin(req, env, ledger, path) {
 async function person(req, env, ledger, path) {
   const t = req.headers.get('authorization')?.replace(/^Bearer /, '') ?? '', me = t ? await ledger.who(await sha(t)) : null;
   if (!me) throw new Fault(401, 'not_granted', 'This access code is not valid.');
-  if (path === '/v1/me') return { ...show(me), pictures: !!env.IMAGE_PROVIDER };
+  if (path === '/v1/me') return { ...show(me), pictures: !!env.IMAGE_PROVIDER, search: !!env.SEARCH_PRICE };
   if (path === '/v1/ai' && req.method === 'POST') {
     const b = await body(req), pics = Array.isArray(b.images) ? b.images : [];
     if (typeof b.text !== 'string' || !b.text.trim() || b.text.length > MAX_TEXT || pics.length > MAX_PICS) throw new Fault(400, 'bad', 'The question is empty or too long.');
     pics.forEach((x) => { pic64(x?.data, 'A photo'); if (!/^image\/(jpeg|png|webp|gif)$/.test(x.type)) throw new Fault(400, 'bad', 'A photo has an unknown type.'); });
     return paid(env, ledger, me, most(env, b.text, pics.length), async (bill) => { const max = most(env, b.text, pics.length), r = await complete(env, b.text, pics); bill.micro = r.cost ?? max; if (!r.out) throw new Fault(502, 'failed', 'The answer was empty.'); return { text: r.out }; });
   }
+  // the AI searches shops. One search costs a fixed amount (SEARCH_PRICE), because the pages that it will read are not known before
+  if (path === '/v1/search' && req.method === 'POST') {
+    const G = globalThis.GFShop, p = env.AI_PROVIDER; if (!env.SEARCH_PRICE) throw new Fault(503, 'not_set_up', 'This server does not search shops: its owner has not set SEARCH_PRICE.');
+    const b = await body(req), pics = Array.isArray(b.images) ? b.images : []; if (typeof b.text !== 'string' || !b.text.trim() || b.text.length > MAX_TEXT || pics.length > 1) throw new Fault(400, 'bad', 'The question is empty or too long.'); pics.forEach((x) => { pic64(x?.data, 'A photo'); if (!/^image\/(jpeg|png|webp|gif)$/.test(x.type)) throw new Fault(400, 'bad', 'A photo has an unknown type.'); });
+    const o = { domains: (Array.isArray(b.domains) ? b.domains : []).filter((x) => G.okHost(x)), country: /^[A-Z]{2}$/.test(b.country ?? '') ? b.country : '' }, tries = G.requests(p, env.AI_MODEL, b.text, pics, o); if (!tries.length) throw new Fault(503, 'not_set_up', 'The AI of this server cannot search the web.'); const price = usd(env.SEARCH_PRICE, 'SEARCH_PRICE') * MICRO;
+    return paid(env, ledger, me, price, async (bill) => {
+      const all = { text: '', urls: [], sites: [], pics: [], hints: '', searched: 0 }; let again = null;
+      for (let i = 0, n = 0; i < tries.length && n < 7; n++) {
+        const q = structuredClone(tries[i].body); if (again) q.messages = [...q.messages, { role: 'assistant', content: again }]; let r; try { r = G.read(p, await ask(env, p, env.AI_KEY, tries[i].path, q)); } catch (e) { if (e.status === 422 && !again && i + 1 < tries.length) { i++; continue; } throw e; }
+        bill.micro = price; all.text = r.text || all.text; all.hints = r.hints; all.searched += r.searched; for (const k of ['urls', 'sites', 'pics']) all[k].push(...r[k]); if (r.refused) throw new Fault(422, 'refused', 'The AI did not answer this request.'); if (!r.more) { const v = p === 'gemini' ? G.toVisit(all.text, all) : []; if (v.length) { const x = G.visit(env.AI_MODEL, v); all.urls.push(...G.read(p, await ask(env, p, env.AI_KEY, x.path, x.body).catch(() => null)).urls); } return all; } again = [...(again ?? []), ...r.more];
+      }
+      return all;
+    });
+  }
+  // one product page or picture of a shop, for the check of a price and for the picture on the figure
+  if (path === '/v1/shop' && req.method === 'POST') { if (!await ledger.slow(`shop:${me.id}`, 60)) throw new Fault(429, 'rate_limited', 'Too many requests. Wait a minute.'); const b = await body(req, 3000); try { return await readShop(b.url, b.image === true); } catch (e) { throw e.status ? new Fault(e.status, e.code, e.message) : e; } }
   if (path === '/v1/tryon' && req.method === 'POST') {
     const T = globalThis.GFTry, p = env.IMAGE_PROVIDER; if (!p) throw new Fault(503, 'not_set_up', 'This server makes no pictures.');
     if (!T.MODEL[p]) throw new Fault(503, 'not_set_up', 'The server is not set up yet: IMAGE_PROVIDER must be openai or gemini.');

@@ -234,9 +234,9 @@
   const TRACK = /^(utm_.*|ref|aff|affiliate|tag|clickid|gclid|fbclid|irclickid|cjevent|awc)$/i, txt = (x, n) => String(x == null ? '' : x).replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, n);
   /* a link to a product page of a shop: https, a host name and a path. Parts that pay or track are taken away. */
   function cleanUrl(u) {
-    if (typeof u !== 'string' || u.length > 600 || /[\s"'<>`@\\]/.test(u)) return null; const m = /^https:\/\/([a-z0-9-]+(?:\.[a-z0-9-]+)+)(\/[^?#]*)?(\?[^#]*)?(#.*)?$/i.exec(u); if (!m) return null;
+    if (typeof u !== 'string' || u.length > 700 || /[\s"'<>`@\\]/.test(u)) return null; const m = /^https:\/\/([a-z0-9-]+(?:\.[a-z0-9-]+)+)(\/[^?#]*)?(\?[^#]*)?(#.*)?$/i.exec(u); if (!m) return null;
     const host = m[1].toLowerCase(), path = m[2] || '/', q = (m[3] || '').slice(1).split('&').filter(x => x && !TRACK.test(x.split('=')[0])).join('&'), out = 'https://' + host + path + (q ? '?' + q : '');
-    return out.length <= 300 && path.length > 1 ? { url: out, host: host.replace(/^www\./, '') } : null;
+    return out.length <= 600 && path.length > 1 ? { url: out, host: host.replace(/^www\./, '') } : null;
   }
   const nextDay = d => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + 1); return t.toISOString().slice(0, 10); };
   const plain = hex => { const l = S.hexLab(hex); let best = COLS[0], bd = 1e9; COLS.forEach(c => { const d = S.dE(l, S.hexLab(c[2])); if (d < bd) { bd = d; best = c; } }); return best[0]; };

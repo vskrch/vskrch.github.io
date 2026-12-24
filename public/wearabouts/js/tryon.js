@@ -28,11 +28,11 @@
   }
 
   async function open() {
-    const A = window.GoFigureApp; let items = A.outfit().map((p) => ({ name: p.name, kind: p.kind, hem: p.hem, sleeve: p.sleeve, hex: p.colours && p.colours[0] ? p.colours[0].hex : p.hex, own: !!p.own, cut: p.own && A.isMe() && A.cuts[p.id] ? A.cuts[p.id].url : '' }));
+    const A = window.GoFigureApp; let items = A.outfit().map((p) => ({ name: p.name, kind: p.kind, hem: p.hem, sleeve: p.sleeve, hex: p.colours && p.colours[0] ? p.colours[0].hex : p.hex, own: !!p.own, cut: p.pick && window.GFPicks.picNow(p.pick) ? window.GFPicks.picNow(p.pick).url : p.own && A.isMe() && A.cuts[p.id] ? A.cuts[p.id].url : '' }));
     if (!items.length) return A.slip('Choose an outfit first.');
     try { T.clean(items); } catch (e) { return A.slip(e.message); }
     const own = items.filter((p) => p.cut).length;
-    const d = window.GFBox('trybox', 'This outfit on you', '<div id="trymk"></div><div id="tryform"><p>' + items.length + ' pieces: ' + esc(items.map((p) => p.name).join(', ')) + '. ' + (own ? own + ' of them from your own photos.' : 'None has a photo of yours, so the AI goes by the words. Add photos of your clothes for a closer picture.') + '</p><div class="acts-row"><label class="btn" for="tryfile" tabindex="0">Choose a photo of you</label><input class="sr" type="file" id="tryfile" accept="image/*"></div><img id="trypic" alt="Your photo" hidden><p class="m">Best: standing, from head to feet, in light, fitted clothes.</p>' +
+    const d = window.GFBox('trybox', 'This outfit on you', '<div id="trymk"></div><div id="tryform"><p>' + items.length + ' pieces: ' + esc(items.map((p) => p.name).join(', ')) + '. ' + (own ? own + ' of them with a photo.' : 'None has a photo of yours, so the AI goes by the words. Add photos of your clothes for a closer picture.') + '</p><div class="acts-row"><label class="btn" for="tryfile" tabindex="0">Choose a photo of you</label><input class="sr" type="file" id="tryfile" accept="image/*"></div><img id="trypic" alt="Your photo" hidden><p class="m">Best: standing, from head to feet, in light, fitted clothes.</p>' +
       '<label class="ck"><input type="checkbox" id="tryme"> <span>This is a photo of me, and I am 18 or older.</span></label><p class="m" id="trysent"></p><div class="acts-row"><button type="button" class="btn solid" id="trygo" disabled>Make the picture</button></div></div><div id="tryout"></div><p class="say" role="status"></p>');
     const $ = (i) => d.querySelector('#' + i), say = (t) => { d.querySelector('.say').textContent = t || ''; }; let photo = null, ctl = null;
     d.addEventListener('close', () => { if (ctl) ctl.abort(); });

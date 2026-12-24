@@ -5,7 +5,7 @@
   const ISO = /^\d{4}-\d\d-\d\d$/, okDay = (d) => typeof d === 'string' && ISO.test(d) && !Number.isNaN(Date.parse(d)) && new Date(d + 'T12:00:00Z').toISOString().slice(0, 10) === d;
   const addDays = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10), gap = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5);
   const text = (x, n) => String(x == null ? '' : x).replace(/[<>\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
-  const OCC = [{ id: 'day', name: 'Everyday', formal: 1 }, { id: 'work', name: 'Work', formal: 2 }, { id: 'dinner', name: 'Dinner out', formal: 1.8 }, { id: 'outdoor', name: 'Outdoors', formal: 0.4, out: true }, { id: 'formal', name: 'Formal event', formal: 2.8 }], occOf = (id) => OCC.find((o) => o.id === id) || OCC[0];
+  const OCC = [{ id: 'day', name: 'Everyday', formal: 1 }, { id: 'work', name: 'Work', formal: 2 }, { id: 'dinner', name: 'Dinner out', formal: 1.8 }, { id: 'outdoor', name: 'Outdoors', formal: 0.4, out: true }, { id: 'formal', name: 'Formal event', formal: 2.8 }], occOf = (id) => (id && typeof id === 'object' ? id : OCC.find((o) => o.id === id) || OCC[0]);
 
   /* how formal a garment is, from 0 (sports) to 3 (a suit) */
   function dressy(p) {

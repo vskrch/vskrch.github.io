@@ -63,3 +63,16 @@ test('other websites, other names and paths outside the app get nothing', async 
 });
 test('sign out ends the session at OpenAI too', async () => { await login(); seen = []; assert.equal((await get('/chatgpt/logout', { method: 'POST', body: '{}' })).d.ok, true); assert.equal(seen.at(-1).p, '/revoke'); assert.ok(!(await readFile(path.join(dir, 'chatgpt.json'), 'utf8')).includes('refresh_token')); });
 test('a stream that stops early is not an answer', async () => { await assert.rejects(readStream([Buffer.from('data: {"type":"response.output_text.delta","delta":"half"}\n\n')]), /before the end/); });
+test('shop pages: only public addresses, no shop named here', async () => {
+  const { isHome, shopGet } = await import('../local/wearabouts.mjs'); for (const ip of ['127.0.0.1', '10.1.2.3', '192.168.1.1', '169.254.169.254', '172.20.0.1', '::1', 'fd00::1', 'fe80::1', '::ffff:127.0.0.1', '::ffff:7f00:1', '0.0.0.0']) assert.ok(isHome(ip), ip); for (const ip of ['1.1.1.1', '172.32.0.1', '2606:4700::1111']) assert.ok(!isHome(ip), ip);
+  await assert.rejects(shopGet('https://localhost/', { headers: {}, signal: AbortSignal.timeout(3000) }), /public address/);
+  const r = await get('/shop/read', { method: 'POST', body: JSON.stringify({ url: 'https://192.168.1.1/x' }) }); assert.equal(r.s, 422);
+});
+test('agents on this computer: only with the key, only while the page is open, never for a website', async () => {
+  const key = 'k'.repeat(32), rpc = (m, o = {}) => get(`/mcp/${o.key ?? key}`, { method: 'POST', headers: { 'content-type': 'application/json', ...o.headers }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, ...m }) }), call = (name, args) => rpc({ method: 'tools/call', params: { name, arguments: args } });
+  assert.equal((await rpc({ method: 'tools/list' })).s, 503); const stop = new AbortController(), r = await fetch(`${app.base}/agent/stream?key=${key}`, { signal: stop.signal }), read = r.body.getReader(), dec = new TextDecoder(); await read.read();
+  assert.equal((await rpc({ method: 'tools/list' }, { key: 'x'.repeat(32) })).s, 401); assert.equal((await rpc({ method: 'tools/list' }, { headers: { origin: 'https://evil.example' } })).s, 403); assert.equal((await get(`/agent/stream?key=${key}`, { headers: { 'sec-fetch-site': 'cross-site' } })).s, 403);
+  const names = (await rpc({ method: 'tools/list' })).d.result.tools.map((x) => x.name); assert.ok(names.includes('plan_days') && names.includes('get_closet'));
+  const wait = call('show_outfit', { item_ids: ['1'] }); let t = ''; while (!t.includes('data:')) t += dec.decode((await read.read()).value); const c = JSON.parse(t.split('data: ')[1]); assert.equal(c.name, 'show_outfit'); await get('/agent/done', { method: 'POST', body: JSON.stringify({ id: c.id, result: { shown: ['Shirt'] } }) }); assert.deepEqual((await wait).d.result.structuredContent, { shown: ['Shirt'] });
+  const w2 = call('show_outfit', { item_ids: ['1'] }); await read.read(); stop.abort(); const e = (await w2).d.result; assert.equal(e.isError, true); assert.match(e.content[0].text, /closed/);
+});

@@ -21,6 +21,15 @@
   }
   const clean = () => { me().plans = D.cleanPlans(me().plans); };
 
+  /* a new plan: the weather for each day, then the outfits. A problem is thrown as a sentence for the person, or for an agent */
+  async function make(o, isOff) {
+    const place = String(o.place || '').trim().slice(0, 60), from = o.from, n = Math.max(1, Math.min(14, Math.round(+o.days) || 1)); if (!place) throw new Error('Type a city.'); if (!D.okDay(from)) throw new Error('Choose the first day.'); if (from < today()) throw new Error('Choose today or a later day.');
+    if (!app().isMe()) app().setWho('me'); if (!me().pieces.some((p) => p.status === 'view')) throw new Error('Your closet is empty. Add your clothes first, in My clothes.');
+    const days = []; for (let i = 0; i < n; i++) { const day = D.addDays(from, i), wx = await weather(place, day); if (!wx) throw new Error('No weather was found for “' + place + '”. Check the name and your connection.'); days.push({ day, occ: 'day', ids: [], wx }); } if (isOff && isOff()) return null;
+    const p = { id: 't' + Date.now().toString(36), place, from, trip: o.trip !== false, days, ticks: [], own: [] }; if (!fill(p)) throw new Error('An outfit needs a top with trousers or a skirt, or a dress. Add them to My clothes, or take them out of the wash.');
+    if (plans().length >= 8) plans().sort((a, b) => (a.from < b.from ? -1 : 1)).shift(); plans().push(p); clean(); save(); return p;
+  }
+
   function list() {
     const have = plans().slice().sort((a, b) => (a.from < b.from ? 1 : -1)), t1 = D.addDays(today(), 1);
     const d = window.GFBox('weekbox', 'Trips and weeks', '<p>One outfit for each day, from the clothes you own, for the weather there. For a trip you also get a packing list.</p><form id="weekform"><label class="lab" for="wkplace">Where</label><input class="field" id="wkplace" required maxlength="60" autocomplete="off" placeholder="City" value="' + esc(me().city || '') + '"><div class="gftwo"><span><label class="lab" for="wkfrom">First day</label><input class="field" id="wkfrom" type="date" required min="' + today() + '" value="' + t1 + '"></span><span><label class="lab" for="wkn">Days</label><input class="field" id="wkn" type="number" inputmode="numeric" required min="1" max="14" value="5"></span></div>' +
@@ -29,11 +38,8 @@
     const say = (t) => { d.querySelector('.say').textContent = t; }; let trip = true;
     d.addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (!b) return; if (b.dataset.trip) { trip = b.dataset.trip === '1'; d.querySelectorAll('[data-trip]').forEach((x) => x.setAttribute('aria-pressed', x === b)); } if (b.dataset.open) open(b.dataset.open); });
     d.querySelector('form').onsubmit = async (ev) => {
-      ev.preventDefault(); const place = d.querySelector('#wkplace').value.trim(), from = d.querySelector('#wkfrom').value, n = Math.max(1, Math.min(14, Math.round(+d.querySelector('#wkn').value) || 1)), go = d.querySelector('[type=submit]'); if (!place || !D.okDay(from)) return; if (from < today()) return say('Choose today or a later day.');
-      if (!app().isMe()) app().setWho('me'); if (!me().pieces.some((p) => p.status === 'view')) return say('Your closet is empty. Add your clothes first, with the “+” in My clothes.');
-      go.disabled = true; say('Getting the weather…'); const days = []; try { for (let i = 0; i < n; i++) { const day = D.addDays(from, i), wx = await weather(place, day); if (!wx) { say('No weather was found for “' + place + '”. Check the name and your connection.'); return; } days.push({ day, occ: 'day', ids: [], wx }); } } finally { go.disabled = false; }
-      if (!d.isConnected) return; const p = { id: 't' + Date.now().toString(36), place, from, trip, days, ticks: [], own: [] }; if (!fill(p)) return say('An outfit needs a top with trousers or a skirt, or a dress. Add them to My clothes, or take them out of the wash.');
-      if (plans().length >= 8) plans().sort((a, b) => (a.from < b.from ? -1 : 1)).shift(); plans().push(p); clean(); save(); open(p.id);
+      ev.preventDefault(); const go = d.querySelector('[type=submit]'); go.disabled = true; say('Getting the weather…');
+      try { const p = await make({ place: d.querySelector('#wkplace').value, from: d.querySelector('#wkfrom').value, days: d.querySelector('#wkn').value, trip }, () => !d.isConnected); if (p) open(p.id); } catch (e) { say(e.message); } go.disabled = false;
     };
   }
 
@@ -60,5 +66,5 @@
   document.addEventListener('click', (ev) => { const c = (s) => ev.target.closest && ev.target.closest(s), a = c('[data-gfplan]'), b = c('[data-gftoday]'); if (!a && !b) return; ev.preventDefault(); ev.stopImmediatePropagation(); const menu = document.getElementById('whomenu'); if (menu) { menu.remove(); document.getElementById('whobtn').setAttribute('aria-expanded', 'false'); } if (b) { const p = plans().find((x) => x.id === b.dataset.gftoday), x = p && p.days.find((d) => d.day === today()); if (x) app().wearIds(x.ids); } else if (a.dataset.gfplan) open(a.dataset.gfplan); else list(); }, true);
   /* the shortcuts of the installed app (manifest.webmanifest): ?open=plan, clothes or diary */
   window.addEventListener('load', () => { const u = new URL(location.href), w = u.searchParams.get('open'); if (!w) return; u.searchParams.delete('open'); history.replaceState(history.state, '', u); setTimeout(() => { if (w === 'plan') list(); else if (w === 'diary') W.diary(); else if (w === 'clothes') app().wearIds([]); }, 300); });
-  window.GFWeek = { list, open, now };
+  window.GFWeek = { list, open, now, make };
 })();

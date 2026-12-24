@@ -89,5 +89,5 @@
     else if (c('[data-gfworn]')) { const ids = mine(lastItems); if (el = c('[aria-pressed="true"]')) { const was = JSON.stringify(me().diary); D.unlog(me(), today(), ids); save(); app().slip('Taken out of the diary.', () => { me().diary = D.cleanDiary(JSON.parse(was)); D.refresh(me()); save(); }); } else if (ids.length) worn(ids, today()); }
     else if (c('[data-gfshare]')) share(lastItems); else diary();
   }, true);
-  window.GFWear = { bar, hit, piece, acts, diary, nudge, quiet, nice, many, esc, reset: () => { q = ''; f = 'all'; } };
+  window.GFWear = { log: worn, bar, hit, piece, acts, diary, nudge, quiet, nice, many, esc, reset: () => { q = ''; f = 'all'; } };
 })();

@@ -18,7 +18,7 @@ Wearabouts is a free web app that dresses a 3D figure in the clothes you own. It
 
 ## Contents
 
-[Features](#features) · [Connect an AI](#connect-an-ai) · [Use your closet in Muse, ChatGPT or another AI chat](#use-your-closet-in-an-ai-chat-mcp-connector) · [Privacy](#privacy-and-safety) · [How it is built](#how-it-is-built) · [Run and test it](#run-and-test-it) · [Limits](#known-limits) · [Licence and credits](#licence-and-credits)
+[Features](#features) · [Connect an AI](#connect-an-ai) · [AI agents without a key](#ai-agents-without-a-key-mcp) · [Use your closet in Muse, ChatGPT or another AI chat](#use-your-closet-in-an-ai-chat-mcp-connector) · [Privacy](#privacy-and-safety) · [How it is built](#how-it-is-built) · [Run and test it](#run-and-test-it) · [Limits](#known-limits) · [Licence and credits](#licence-and-credits)
 
 ## Features
 
@@ -26,6 +26,7 @@ Wearabouts is a free web app that dresses a 3D figure in the clothes you own. It
 
 - Type a place or an event ("dinner in Lisbon in May", "work tomorrow in Ottawa"), or press Work, Dinner, A weekend walk or A wedding.
 - For the next 16 days it uses the live forecast of Open-Meteo: temperature, how it feels, rain, snow and wind. For later dates it uses the usual weather of that month.
+- When your closet has a whole outfit for the day, you get that first, made only of your own clothes.
 - Each outfit says why each piece is there, how much of it you own, and who chose it: the app's own rules, or the AI that you connected.
 - Change it: **Another outfit**, **Warmer** or **Cooler**, the next choice for a single piece, or words such as "different shoes".
 - 12 styles, from Classic to Street and Evening. Keep up to 24 outfits, or keep one for today or a later day.
@@ -57,8 +58,8 @@ Wearabouts is a free web app that dresses a 3D figure in the clothes you own. It
 - A 3D figure of a woman or a man, drawn in the browser with WebGL 2, that you can drag, turn to front, side and back, or spin by 360°.
 - 136 garment shapes with cloth, folds and light. 69 of them fit the man's figure.
 - Five measurements shape it: height, shoulders, chest, waist and hips.
-- **Like me:** put your own face on the figure, with your skin and hair colour, and let the app work out your measurements from one full-body photo and your height. All of it happens on your device.
-- **On me:** see the outfit on your own photo. An image AI (OpenAI or Google) makes the picture. For adults only.
+- **My face:** put your own face on the figure, with your skin and hair colour, and let the app work out your measurements from one full-body photo and your height. All of it happens on your device.
+- **My photo:** see the outfit on your own photo. An image AI (OpenAI or Google) makes the picture. For adults only.
 - A device without WebGL 2 shows a flat drawing instead.
 
 ### Fit and Colour
@@ -66,6 +67,18 @@ Wearabouts is a free web app that dresses a 3D figure in the clothes you own. It
 - Fit advice from your five measurements. It describes clothes and never judges a body.
 - Which colours look good near your face, from your skin, hair, eye and lip colour. It uses the 159 colours of Sanzo Wada's *A Dictionary of Colour Combinations* (1933).
 - A skin colour diary, to compare readings over time.
+
+### Picked for you
+
+Connect an AI, and it goes shopping for you, on any site you name.
+
+- Type it where you ask for outfits (*"find a linen shirt for work on Zara"*, *"shoes from myntra.com"*), or open **Picked for you** from the menu or from **Shop for me**.
+- Name shops or addresses, or leave it open. Add your country, a budget, your usual sizes and, if you like, a photo of yourself for colouring and style.
+- The AI searches the web with your measurements, colours, style and closet in mind, and proposes products and outfits, also with things you own.
+- **On the figure** shows a product or an outfit on your 3D figure. **On my photo** makes a picture of you in it. **Keep** puts it into your closet as "Not bought yet", so it counts in outfits. **No** means: never again.
+- No shop, product or answer is built into the app. **A product is shown only when its link came out of the AI's own search**; everything else is dropped, and the app says how many. With Google Gemini, which names only the site, the AI has to open the page first.
+- With a Wearabouts [server](../../server/) or the [version on your computer](../../local/), the app also reads the shop's own page to check price, picture and stock. A shop that does not let programs read its pages is not read, and the card says where its facts come from.
+- No connected AI? Copy the question into any AI chat that can search the web, and paste the answer. Chats with the [connector](#use-your-closet-in-an-ai-chat-mcp-connector) can leave products there directly.
 
 ### Shop for me
 
@@ -99,7 +112,19 @@ Nothing in the app is a stored or pretended AI answer. Without an AI, the app ch
 
 Adding another service takes one line in the list `P` at the top of [`js/ai.js`](js/ai.js), if it is OpenAI-compatible and allows calls from a browser.
 
-"On me" needs OpenAI or Gemini, because it makes pictures.
+"My photo" needs OpenAI or Gemini, because it makes pictures.
+
+## AI agents without a key (MCP)
+
+An agent that you already use can work in Wearabouts. All ways in share one set of tools, [`js/mcp.mjs`](js/mcp.mjs), and all are off until you turn them on under **Menu → AI agents**.
+
+| Way in | For | What you need |
+| --- | --- | --- |
+| **The page itself (WebMCP)** | The AI agent of your browser | Chrome or Edge with WebMCP, a new technique that both run as a trial: turn on `chrome://flags/#enable-webmcp-testing`. For all visitors without the flag, the owner of the website adds an origin trial key in [`js/agents.js`](js/agents.js) |
+| **On your computer** | Claude Code, Codex, Cursor and other agents | The [version on your computer](../../local/README.md#agents-on-your-computer-mcp) |
+| **On the internet** | Meta Muse, ChatGPT and other chats | A Wearabouts server, see below |
+
+With the page open, an agent has three more tools: `show_outfit` dresses the figure, `plan_days` plans a trip or a week, and `log_worn` writes into the diary. The page lists what agents did.
 
 ## Use your closet in an AI chat (MCP connector)
 
@@ -112,6 +137,7 @@ You can then ask, for example: *"Look at my Wearabouts closet and the weather in
 | `get_closet` | See your clothes, what is in the wash, when you last wore it, measurements, skin colour, style and city. No photos |
 | `get_forecast` | Get the real forecast for a city, up to 15 days ahead |
 | `save_outfit` | Suggest an outfit from your clothes. It appears in the app with **Undo** |
+| `pick_for_me` | Put products that it found in shops under **Picked for you** |
 | `add_clothes` | Add clothes, for example from an order e-mail. Also with **Undo** |
 
 It cannot delete anything, and it cannot spend your AI limit.
@@ -126,13 +152,13 @@ It cannot delete anything, and it cannot spend your AI limit.
    - **Apps with only an address field:** use the third address, which holds the key. Treat it like a password.
 4. **End the connector** in Wearabouts stops the key at once.
 
-The code is [`server/src/mcp.mjs`](../../server/src/mcp.mjs). It speaks protocol revision 2026-07-28 and the older ones back to 2025-03-26, and is tested with the official MCP clients. It has no OAuth sign-in yet, so an app that accepts only OAuth cannot use it, and it is not in the public directory of any AI app.
+The code is [`js/mcp.mjs`](js/mcp.mjs). It speaks protocol revision 2026-07-28 and the older ones back to 2025-03-26, and is tested with the official MCP clients. It has no OAuth sign-in yet, so an app that accepts only OAuth cannot use it, and it is not in the public directory of any AI app.
 
 ## Privacy and safety
 
 - No account, no advertising, no analytics, no cookies. [What leaves your device, and when](privacy.html).
 - The menu shows what the app knows about you and the last 20 messages that it sent to an AI.
-- "On me" uses only OpenAI and Google, with their safety filters unchanged. It first checks that the photo shows one dressed adult, and it refuses swimwear, underwear and uniforms.
+- "My photo" uses only OpenAI and Google, with their safety filters unchanged. It first checks that the photo shows one dressed adult, and it refuses swimwear, underwear and uniforms.
 - An AI key is kept unencrypted in your browser and goes only to its own service. Set a spending limit on it.
 - A strict content policy lets only the app's own code run.
 
@@ -147,7 +173,9 @@ Plain HTML, CSS and JavaScript. No framework and no packages in the browser. The
 | `js/kits.js`, `logic.js`, `plan.js`, `deck.js`, `weather.js` | Garments and styles, colour and fit, outfits, shopping, weather |
 | `js/board.js`, `bulk.js` | Reading clothes from photos |
 | `js/face.js`, `tryon.js`, `tryprompt.js` | Your face on the figure, the outfit on your photo |
+| `js/shopkit.js`, `picks.js` | Picked for you: the search with each AI, the check of every product; the page for it |
 | `js/ai.js` | All AI services |
+| `js/mcp.mjs`, `agents.js` | The tools for AI agents, and the page as their tool box (WebMCP) |
 | `js/days.js`, `week.js`, `wear.js` | Several days, packing, diary; the screens for them; search, wash and sharing |
 | `js/store.js`, `backup.js`, `merge.js`, `server.js` | Pictures in the browser, backup, joining two closets, sync |
 | `sw.js`, `js/pwa.js` | Offline copy and updates |
@@ -173,6 +201,9 @@ Found a problem? [Open an issue](https://github.com/vskrch/vskrch.github.io/issu
 - The guess of a garment's type is wrong for about 2 in 10 photos. Some browsers cannot read HEIC photos.
 - Measurements from a photo are estimates: within about 5 cm for one person in two, or 3 cm when you also give your weight.
 - The face on the figure is a likeness on a standard head, not a scan.
+- Picked for you needs an AI that can search the web: ChatGPT, Gemini, Claude, Muse, OpenRouter, or a server. A local model cannot. A search takes a minute or two, and your AI provider bills it. Some shops keep AI searches out, so nothing is found there.
+- Most shops do not let another website read their photos. The card then shows the photo, but the figure wears a drawing in the product's colour, unless you use a server or the version on your computer.
+- Prices, sizes and stock change. The shop's page counts.
 - Trips use the forecast for the next 15 days, and the usual weather of the month after that. How formal an item is, is guessed from its type and name.
 - The first visit loads about 0.85 MB, which takes some seconds on a slow phone.
 - The app is in English.

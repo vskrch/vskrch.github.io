@@ -5,16 +5,21 @@
 // https://developers.openai.com/siwc/token-sharing-open-source
 // The tokens stay in ~/.wearabouts/chatgpt.json on this computer. The page never sees them, and nothing here is reachable from another computer.
 import http from 'node:http';
+import https from 'node:https';
+import { lookup } from 'node:dns';
+import { BlockList, isIPv6 } from 'node:net';
 import { createHash, createPublicKey, randomBytes, randomUUID, verify } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { scaleCss } from '../scripts/wearabouts.mjs';
+import { readShop } from '../server/src/reader.mjs';
+import { mcp, Say } from '../server/src/mcp.mjs';
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../public/wearabouts');
 const SCOPES = 'openid profile email offline_access resource.invoke chatgpt.tokens.use.direct', PLAN = 'chatgpt.tokens.use.direct';
-const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', txt: 'text/plain; charset=utf-8', webmanifest: 'application/manifest+json' };
+const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', txt: 'text/plain; charset=utf-8', webmanifest: 'application/manifest+json' };
 const b64url = (b) => Buffer.from(b).toString('base64url');
 class Fault extends Error { constructor(status, code, message) { super(message); this.status = status; this.code = code; } }
 
@@ -29,7 +34,7 @@ export async function readIdToken(token, { keys, issuer, audience, nonce, now = 
 }
 
 /** The text of a streamed answer. Only response.completed counts as an answer. */
-export async function readStream(body) {
+export async function readStream(body, full) {
   const dec = new TextDecoder(); let buf = '', text = '';
   for await (const chunk of body) {
     buf += dec.decode(chunk, { stream: true }).replace(/\r\n/g, '\n'); let i;
@@ -37,7 +42,7 @@ export async function readStream(body) {
       const data = buf.slice(0, i).split('\n').filter((l) => l.startsWith('data:')).map((l) => l.slice(5).trim()).join('\n'); buf = buf.slice(i + 2);
       if (!data || data === '[DONE]') continue; const e = JSON.parse(data);
       if (e.type === 'response.output_text.delta') text += e.delta;
-      else if (e.type === 'response.completed') return text;
+      else if (e.type === 'response.completed') return full ? e.response : text;
       else if (e.type === 'response.failed' || e.type === 'response.incomplete' || e.type === 'error') { const x = e.response?.error ?? e.error ?? e; throw fault(200, x.code, x.message); }
     }
   }
@@ -47,8 +52,14 @@ function fault(status, code, message) {
   if (/usage_limit|usage_unavailable/.test(code ?? '') || status === 429) return new Fault(429, 'rate_limited', 'The limit of your ChatGPT plan for this app is reached. See https://chatgpt.com/settings/usage');
   if (code === 'subscription_sharing_user_not_eligible') return new Fault(403, 'not_eligible', 'Your ChatGPT account cannot share its plan with apps. It needs ChatGPT Plus or Pro, and a workspace that allows it.');
   if (status === 401) return new Fault(401, 'not_granted', 'ChatGPT asks you to sign in again.');
-  return new Fault(502, 'failed', String(message || 'ChatGPT could not answer.').slice(0, 300));
+  return Object.assign(new Fault(502, 'failed', String(message || 'ChatGPT could not answer.').slice(0, 300)), { form: status === 400 });
 }
+
+/* a shop is on the public internet. The address is checked at the moment of the connection, so that no name can lead to this computer or its network */
+const HOME = new BlockList(); for (const [a, n] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['224.0.0.0', 3]]) HOME.addSubnet(a, n, 'ipv4'); for (const [a, n] of [['::', 127], ['64:ff9b::', 96], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8]]) HOME.addSubnet(a, n, 'ipv6');
+export const isHome = (ip) => { const m = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip); return m ? HOME.check(m[1], 'ipv4') : HOME.check(ip, isIPv6(ip) ? 'ipv6' : 'ipv4') || /^::ffff:/i.test(ip); };
+const safeLookup = (host, o, cb) => lookup(host, { ...o, all: true }, (e, list) => { if (e) return cb(e); const ok = list.filter((x) => !isHome(x.address)); if (!ok.length || ok.length < list.length) return cb(new Error('not a public address')); if (o.all) cb(null, ok); else cb(null, ok[0].address, ok[0].family); });
+export const shopGet = (url, { headers, signal }) => new Promise((ok, no) => { https.get(url, { headers: { ...headers, 'accept-encoding': 'identity' }, signal, lookup: safeLookup }, (r) => ok({ status: r.statusCode, ok: r.statusCode >= 200 && r.statusCode < 300, headers: { get: (k) => r.headers[k] ?? null }, body: Object.assign(r, { cancel: async () => { r.destroy(); } }) })).on('error', no); });
 
 export async function start({ port = 1455, dir = path.join(homedir(), '.wearabouts'), auth = 'https://auth.openai.com', api = 'https://api.openai.com/v1', log = console.log } = {}) {
   const file = path.join(dir, 'chatgpt.json'), resource = 'https://api.openai.com/v1'; let rec = {}, refreshing = null; const pending = new Map();
@@ -84,8 +95,30 @@ export async function start({ port = 1455, dir = path.join(homedir(), '.wearabou
       const r = await call('/responses', { model, store: false, stream: true, input: [{ role: 'user', content: [...pics.map((x) => ({ type: 'input_image', image_url: `data:${x.type};base64,${x.data}` })), { type: 'input_text', text: b.text }] }] });
       return { text: (await readStream(r.body)).trim() };
     },
+    // the AI searches shops with the web search of OpenAI
+    'POST /chatgpt/search': async (b) => {
+      const G = globalThis.GFShop, pics = Array.isArray(b.images) ? b.images : []; if (typeof b.text !== 'string' || !b.text.trim() || b.text.length > 200000 || pics.length > 1) throw new Fault(400, 'failed', 'The question is empty or too long.');
+      const model = String(b.model || '') || (await models())[0]?.id; if (!model) throw new Fault(403, 'not_eligible', 'Your ChatGPT plan offers no model to this app.'); const tries = G.requests('chatgpt', model, b.text, pics, { domains: (Array.isArray(b.domains) ? b.domains : []).filter(G.okHost), country: /^[A-Z]{2}$/.test(b.country ?? '') ? b.country : '' });
+      for (let i = 0; ; i++) { try { return G.read('chatgpt', await readStream((await call('/responses', { ...tries[i].body, stream: true })).body, true)); } catch (e) { if (!(e.form && i + 1 < tries.length)) throw e; } }
+    },
+    'POST /shop/read': async (b) => { try { return await readShop(b.url, b.image === true, shopGet); } catch (e) { throw e.status ? new Fault(e.status, e.code, e.message) : e; } },
     'POST /chatgpt/logout': async () => { let ok = !signedIn(); if (!ok) { try { const { revocation_endpoint: u } = await discover(); ok = !!u && (await form(u, { token: rec.refresh_token, token_type_hint: 'refresh_token', client_id: rec.client_id })).ok; } catch { /* said below */ } } await save({ host: rec.host, client_id: rec.client_id }); return { ok, note: ok ? '' : 'Signed out here. ChatGPT did not confirm it: you can also disconnect Wearabouts in the ChatGPT settings.' }; },
   };
+
+  /* ---- agents on this computer: an MCP server whose work the open page does. The page opens it with a key when the person turns it on, and closes it with the page ---- */
+  let agent = null; const calls = new Map();
+  function agentStream(url, req, res) {
+    const key = url.searchParams.get('key') ?? ''; if (!/^[\w-]{24,64}$/.test(key)) throw new Fault(400, 'failed', 'The key is missing.'); agent?.res.end(); const me = { key, res }; agent = me;
+    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' }).write(': on\n\n'); const beat = setInterval(() => res.write(': on\n\n'), 20000); req.on('close', () => { clearInterval(beat); if (agent === me) { agent = null; for (const c of calls.values()) c.no(new Say('Wearabouts was closed. Ask the person to open it again.')); } });
+  }
+  const exec = (name, args) => new Promise((ok, no) => { if (!agent) return no(new Say(`Wearabouts is not open. Ask the person to open ${base}/ and to allow agents there.`)); const id = randomUUID(), t = setTimeout(() => { calls.get(id)?.no(new Say('Wearabouts did not answer in time.')); }, 60000), end = (f) => (x) => { clearTimeout(t); calls.delete(id); f(x); }; calls.set(id, { ok: end(ok), no: end(no) }); agent.res.write(`data: ${JSON.stringify({ id, name, args })}\n\n`); });
+  routes['POST /agent/done'] = async (b) => { const c = calls.get(b.id); if (c) { if (b.say) c.no(new Say(String(b.say).slice(0, 500))); else c.ok(b.result && typeof b.result === 'object' ? b.result : {}); } return { ok: !!c }; };
+  async function agentCall(url, req, res, json) {
+    if (req.headers.origin && req.headers.origin !== base) return json(403, { error: { code: 'failed', message: 'A website may not use this.' } }); // a browser always names the page that asks
+    const key = url.pathname.slice(5) || (req.headers.authorization ?? '').replace(/^Bearer /i, ''); if (!agent) return json(503, { jsonrpc: '2.0', id: null, error: { code: -32000, message: `Open Wearabouts at ${base}/ and allow agents there.` } }); if (key !== agent.key) return json(401, { jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Wrong key. Copy the address from Wearabouts again.' } });
+    if (req.method !== 'POST') return res.writeHead(405, { allow: 'POST' }).end(); let t = ''; for await (const c of req) { t += c; if (t.length > 2e5) return json(413, null); } let m = null; try { m = JSON.parse(t); } catch { /* the answer says so */ }
+    const [status, out] = await mcp({ headers: { get: (k) => req.headers[k] ?? null } }, m, { exec }); return out ? json(status, out) : res.writeHead(status).end();
+  }
 
   let base = '';
   async function login(res) {
@@ -111,8 +144,9 @@ export async function start({ port = 1455, dir = path.join(homedir(), '.wearabou
       const url = new URL(req.url, base); if (req.headers.host !== new URL(base).host) return json(403, { error: { code: 'failed', message: 'Open Wearabouts at ' + base } }); // another website cannot reach it under a name of its own
       if (url.pathname === '/auth/callback') return await callback(url, res);
       const own = ['same-origin', 'none', undefined].includes(req.headers['sec-fetch-site']) && (!req.headers.origin || req.headers.origin === base);
-      if (url.pathname.startsWith('/chatgpt/')) {
-        if (!own) return json(403, { error: { code: 'failed', message: 'Only Wearabouts itself may ask this.' } }); if (url.pathname === '/chatgpt/login' && req.method === 'GET') return await login(res);
+      if (url.pathname === '/mcp' || url.pathname.startsWith('/mcp/')) return await agentCall(url, req, res, json);
+      if (url.pathname.startsWith('/chatgpt/') || url.pathname.startsWith('/shop/') || url.pathname.startsWith('/agent/')) {
+        if (!own) return json(403, { error: { code: 'failed', message: 'Only Wearabouts itself may ask this.' } }); if (url.pathname === '/chatgpt/login' && req.method === 'GET') return await login(res); if (url.pathname === '/agent/stream' && req.method === 'GET') return agentStream(url, req, res);
         const fn = routes[`${req.method} ${url.pathname}`]; if (!fn) return json(404, { error: { code: 'failed', message: 'Not found.' } }); let t = ''; if (req.method === 'POST') { let n = 0; const parts = []; for await (const c of req) { n += c.length; if (n > 30e6) return json(413, { error: { code: 'failed', message: 'This is too large.' } }); parts.push(c); } t = Buffer.concat(parts).toString(); }
         return json(200, await fn(t ? JSON.parse(t) : {}));
       }
@@ -125,4 +159,11 @@ export async function start({ port = 1455, dir = path.join(homedir(), '.wearabou
   log(`Wearabouts is ready: ${base}/\nStop it with Ctrl+C.`); return { server, base };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) start({ port: Number(process.argv[2]) || 1455 }).catch((e) => { console.error(e.code === 'EADDRINUSE' ? 'Port 1455 is in use. Try: node local/wearabouts.mjs 1456' : e.message); process.exit(1); });
+/* for an app that starts a command instead of calling an address: each line from it goes to the MCP address, each answer back as a line */
+async function agentPipe(address) {
+  let buf = ''; const out = (x) => process.stdout.write(JSON.stringify(x) + '\n'); if (!/^http:\/\/127\.0\.0\.1:\d+\/mcp\/[\w-]+$/.test(address ?? '')) { console.error('Give the address that Wearabouts shows under “AI agents”.'); process.exit(1); }
+  for await (const chunk of process.stdin) { buf += chunk; let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (!l) continue; let m; try { m = JSON.parse(l); } catch { continue; }
+    try { const v = m.params?._meta?.['io.modelcontextprotocol/protocolVersion'], r = await fetch(address, { method: 'POST', headers: { 'content-type': 'application/json', ...(v ? { 'mcp-protocol-version': v, 'mcp-method': m.method, ...(m.params?.name ? { 'mcp-name': m.params.name } : {}) } : {}) }, body: l }), d = r.status === 202 ? null : await r.json(); if (d && m.id !== undefined) out({ ...d, id: m.id }); } catch { if (m.id !== undefined) out({ jsonrpc: '2.0', id: m.id, error: { code: -32000, message: 'Wearabouts is not running on this computer.' } }); } } }
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.argv[2] === '--agent' ? agentPipe(process.argv[3]) : start({ port: Number(process.argv[2]) || 1455 }).catch((e) => { console.error(e.code === 'EADDRINUSE' ? 'Port 1455 is in use. Try: node local/wearabouts.mjs 1456' : e.message); process.exit(1); });

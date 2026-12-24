@@ -58,7 +58,7 @@
     if (res.ok && data) return data;
     const er = data && (Array.isArray(data) ? data[0] : data).error, msg = trim(er && (er.message || er)) || 'Status ' + res.status;
     const badKey = res.status === 401 || res.status === 403 || /api key not valid/i.test(msg);
-    throw fail(badKey ? 'not_granted' : res.status === 429 || res.status === 529 ? 'rate_limited' : 'failed', msg);
+    throw fail(badKey ? 'not_granted' : res.status === 429 || res.status === 529 ? 'rate_limited' : 'failed', msg, { status: res.status });
   }
   async function complete(c, text, o) {
     o = o || {};
@@ -86,6 +86,26 @@
     if (!out) throw fail('failed', 'The answer was empty.');
     return out;
   }
+  /* the AI searches the web itself. o: { image, domains, country, signal }. -> what GFShop.read gives: the text, and the pages that the search really gave */
+  const canSearch = () => !!cfg && cfg.provider !== 'custom';
+  async function search(text, o) {
+    const G = window.GFShop, c = cfg, pics = o.image ? [{ type: o.image.type || 'image/jpeg', data: await b64(o.image) }] : [], send = { text, images: pics, domains: o.domains || [], country: o.country || '' };
+    if (c.provider === 'chatgpt') return plan('search', Object.assign({ model: c.model === 'auto' ? '' : c.model }, send), o.signal);
+    if (c.provider === 'shared') return window.GFServer.call('/v1/search', { creds: { url: c.url, code: c.key }, signal: o.signal, body: send });
+    const tries = G.requests(c.provider, c.model, text, pics, o), all = { text: '', urls: [], sites: [], pics: [], hints: '', searched: 0 }; let again = [];
+    for (let i = 0, n = 0; i < tries.length && n < 8; n++) {
+      const q = JSON.parse(JSON.stringify(tries[i].body)); if (again.length) q.messages.push({ role: 'assistant', content: again }); let r;
+      try { r = G.read(c.provider, await http(c, tries[i].path, q, o.signal)); } catch (e) { if ((e.status === 400 || e.status === 404 || e.status === 422) && !again.length && i + 1 < tries.length) { i++; continue; } if (e.code === 'not_granted') open('The key was refused: ' + e.message); throw e; }
+      all.text = r.text || all.text; all.hints = r.hints || all.hints; all.searched += r.searched; ['urls', 'sites', 'pics'].forEach((k) => all[k].push(...r[k])); if (r.refused) throw fail('refused', 'The AI did not answer this request.'); if (!r.more) { const v = c.provider === 'gemini' ? G.toVisit(all.text, all) : []; if (v.length) { try { const q2 = G.visit(c.model, v); all.urls.push(...G.read('gemini', await http(c, q2.path, q2.body, o.signal)).urls); } catch (e) { if (e.code === 'cancelled') throw e; } } return all; } again = again.concat(r.more);
+    }
+    return all;
+  }
+  /* one page or picture of a shop, through the server that the person signed in to, or the version on their own computer. Without one: null */
+  const reader = () => (LOCAL ? 'local' : window.GFServer && window.GFServer.load() ? 'server' : '');
+  async function shopRead(url, image, signal) {
+    if (LOCAL) { const r = await fetch('/shop/read', { method: 'POST', signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url, image }) }), d = await r.json(); if (!r.ok) throw fail('failed', d.error && d.error.message); return d; }
+    return reader() ? window.GFServer.call('/v1/shop', { signal, body: { url, image } }) : null;
+  }
   function parse(text) {
     const a = text.indexOf('{'), b = text.lastIndexOf('}');
     try { return JSON.parse(text.slice(a, b + 1)); } catch (e) { throw fail('invalid_json', 'The answer was not JSON.', { text }); }
@@ -110,7 +130,7 @@
   const label = !cfg ? 'AI' : cfg.provider !== 'anthropic' ? P[cfg.provider].name : '', chat = (s) => s.replace(/\b([Aa]) Claude chat\b/g, '$1n AI chat').replace(/\bClaude chat\b/g, 'AI chat');
   /* nothing connected: "the AI", and "The AI" at the start of a sentence */
   const swap = (s) => { s = chat(s); if (!label) return s; if (cfg) return s.replace(RE, label); return s.replace(/\bClaude \(AI\)/g, 'Claude').replace(RE, (m, i) => (/(^|[.!?:“]\s*)$/.test(s.slice(0, i)) && !/: $/.test(s.slice(0, i)) ? 'The AI' : 'the AI')); };
-  const SKIP = '#shopopen,#hubopen,[data-gpt],#hubfold,pre,textarea,#shopmsg,#invite,#aibox,script,style', RE = /\bClaude\b(?! (?:chat|account|or ChatGPT)\b)/g;
+  const SKIP = '#agentbox,#picksbox,#shopopen,#hubopen,[data-gpt],#hubfold,pre,textarea,#shopmsg,#invite,#aibox,script,style', RE = /\bClaude\b(?! (?:chat|account|or ChatGPT)\b)/g;
   function words(root) {
     const fix = (n) => { if (n.nodeValue.includes('Claude') && !(n.parentElement && n.parentElement.closest(SKIP))) { const v = swap(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; } };
     if (root.nodeType === 3) return fix(root);
@@ -144,7 +164,7 @@
     let d = document.getElementById('aibox');
     if (d) d.remove();
     d = document.createElement('dialog'); d.id = 'aibox'; d.setAttribute('aria-labelledby', 'aih');
-    d.innerHTML = '<style>' + CSS + '</style><h2 id="aih">AI settings</h2><p>Connect an AI for outfit answers, reading photos and advice. Everything else works without one.</p>' +
+    d.innerHTML = '<style>' + CSS + '</style><h2 id="aih">AI settings</h2><p>Connect an AI to search shops for you, answer questions about outfits and read photos. Everything else works without one.</p><p class="m">No key? <button type="button" class="link" data-agents>Let an AI agent work in here instead (MCP)</button></p>' +
       '<div class="acts-row">' + (LOCAL ? '<button class="btn solid" type="button" id="aiplan">Continue with ChatGPT</button>' : '') + '<button class="btn' + (LOCAL ? '' : ' solid') + '" type="button" id="aior">Continue with OpenRouter</button></div><p class="m">' + (LOCAL ? 'ChatGPT: uses your Plus or Pro plan, no key and no extra bill. ' : '') + 'OpenRouter: one sign-in for GPT, Gemini, Claude and others. You pay OpenRouter for use, and you set the limit there.' + (LOCAL ? '' : ' To use your ChatGPT Plus or Pro plan, <a href="https://github.com/vskrch/vskrch.github.io/tree/main/local" target="_blank" rel="noopener">run Wearabouts on your computer</a>.') + '</p><details' + (cfg && cfg.provider !== 'chatgpt' || note ? ' open' : '') + '><summary>Use a key or another server</summary>' +
       '<form><label class="lab" for="aiprov">AI</label><select class="field" id="aiprov">' + Object.keys(P).filter((k) => k !== 'chatgpt').map((k) => '<option value="' + k + '">' + P[k].name + ' (' + P[k].by + ')</option>').join('') + '</select>' +
       '<div id="aiurlrow"><label class="lab" for="aiurl">Address</label><input class="field" id="aiurl" type="url" autocapitalize="off" spellcheck="false"></div>' +
@@ -191,5 +211,5 @@
   window.addEventListener('load', back);
   window.GoFigureAI = { open, forget, useServer, name: cfg ? P[cfg.provider].name : '',
     leftServer: () => { if (cfg && cfg.provider === 'shared') { forget(); location.reload(); } },
-    api: { cfg: () => cfg, http, complete, parse, model: (p) => P[p].model } }; // for js/tryon.js
+    api: { cfg: () => cfg, http, complete, parse, canSearch, search, reader, shopRead, model: (p) => P[p].model } }; // for js/tryon.js
 })();

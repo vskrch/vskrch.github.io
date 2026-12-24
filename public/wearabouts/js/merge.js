@@ -32,7 +32,7 @@
     for (const k of new Set([...Object.keys(mine), ...Object.keys(theirs)])) {
       const b = base[k], m = mine[k], t = theirs[k];
       if (k === 'updated') me[k] = Math.max(+m || 0, +t || 0);
-      else if (k === 'pieces' || k === 'log' || k === 'kept' || k === 'nots' || k === 'diary' || k === 'plans') me[k] = list(b, m, t, newer);
+      else if (k === 'pieces' || k === 'log' || k === 'kept' || k === 'nots' || k === 'diary' || k === 'plans' || k === 'picks' || k === 'pickSets') me[k] = list(b, m, t, newer);
       else if (same(m, t) || same(t, b)) me[k] = m;
       else if (same(m, b)) me[k] = t;
       else if (empty(m) !== empty(t) && !Object.keys(base).length) me[k] = empty(m) ? t : m; // the first sync of a device: a value goes before no value
