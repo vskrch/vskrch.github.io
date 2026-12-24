@@ -1,8 +1,8 @@
-// Go Figure server: AI answers with one shared key behind personal access codes, spending limits, and a synced closet.
+// Wearabouts server: AI answers with one shared key behind personal access codes, spending limits, and a synced closet.
 // A Cloudflare Worker with two kinds of Durable Object. Ledger: the people and the money, one object, so that no two requests can pass the same limit.
 // Closet: the profile and the pictures of one person.
 import { DurableObject } from 'cloudflare:workers';
-import '../../public/go-figure/js/tryprompt.js'; // the same rules as in the page: globalThis.GFTry
+import '../../public/wearabouts/js/tryprompt.js'; // the same rules as in the page: globalThis.GFTry
 
 const MICRO = 1e6; // money is counted in whole millionths of a dollar
 const MAX_OUT = 8192, MAX_TEXT = 60000, MAX_PICS = 6, MAX_BODY = 14e6, PIC_TOKENS = 3000;
@@ -171,7 +171,7 @@ export default {
       const path = new URL(req.url).pathname, ledger = env.LEDGER.getByName('all');
       if (path.startsWith('/admin/')) return say(await admin(req, env, ledger, path));
       if (path.startsWith('/v1/')) return say(await person(req, env, ledger, path));
-      return say({ ok: true, name: 'Go Figure server' });
+      return say({ ok: true, name: 'Wearabouts server' });
     } catch (e) {
       if (e instanceof Fault) return say({ error: { code: e.code, message: e.message } }, e.status);
       console.error(e); return say({ error: { code: 'failed', message: 'The server made a mistake.' } }, 500);

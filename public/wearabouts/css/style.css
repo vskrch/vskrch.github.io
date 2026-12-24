@@ -994,7 +994,7 @@ label.lab, .lab, .tc .k, .trend .k, .ms .nm, .mynote .k, .cap .k, .claude .by, #
   body.up #platefoot .btn { pointer-events: none; }
 }
 
-/* r66: the name of the page is the title of the artifact, so it can be longer than "Go Figure" */
+/* r66: the name of the page is the title of the artifact, so it can be longer than "Wearabouts" */
 .wordmark { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
 
 /* r67: the bar shows three tabs (Closet, Fit, Colour); the fourth button stays in the page, not shown */

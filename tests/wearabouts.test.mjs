@@ -1,8 +1,8 @@
-// The parts of Go Figure that need no browser: joining two closets, and the rules for a picture on a photo.
+// The parts of Wearabouts that need no browser: joining two closets, and the rules for a picture on a photo.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import '../public/go-figure/js/merge.js';
-import '../public/go-figure/js/tryprompt.js';
+import '../public/wearabouts/js/merge.js';
+import '../public/wearabouts/js/tryprompt.js';
 
 const { GFMerge: merge, GFTry: T } = globalThis;
 const p = (id, name = id) => ({ id, name });

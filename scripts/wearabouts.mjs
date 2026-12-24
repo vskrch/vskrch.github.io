@@ -1,4 +1,4 @@
-// Finishes the Go Figure app in dist/: scales its style sheet, and gives its service worker the list of files with their hashes.
+// Finishes the Wearabouts app in dist/: scales its style sheet, and gives its service worker the list of files with their hashes.
 import { readFile, writeFile, readdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
@@ -18,7 +18,7 @@ export async function listFiles(dir, base = '') {
   return out.sort();
 }
 
-export async function finishGoFigure(dir) {
+export async function finishWearabouts(dir) {
   const css = path.join(dir, 'css', 'style.css');
   await writeFile(css, scaleCss(await readFile(css, 'utf8')));
   const files = {};
@@ -27,7 +27,7 @@ export async function finishGoFigure(dir) {
   const source = await readFile(sw, 'utf8');
   const version = createHash('sha256').update(JSON.stringify(files) + source).digest('hex').slice(0, 12);
   const stamped = source.replace("const VERSION = 'dev';", `const VERSION = '${version}';`).replace('const FILES = {};', `const FILES = ${JSON.stringify(files)};`);
-  if (!stamped.includes(version) || !stamped.includes('"index.html"')) throw new Error('go-figure: sw.js has no VERSION or FILES line to fill in');
+  if (!stamped.includes(version) || !stamped.includes('"index.html"')) throw new Error('wearabouts: sw.js has no VERSION or FILES line to fill in');
   await writeFile(sw, stamped);
   return { version, files };
 }

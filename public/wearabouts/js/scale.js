@@ -1,5 +1,5 @@
 /* One design size. K = 1 on a phone and in a computer window up to 1440 x 860. A larger computer window shows the same page K times larger.
-   Every px size of css/style.css is written as calc(var(--k) * Npx) by scripts/go-figure.mjs when the site is built, so here only --k is set.
+   Every px size of css/style.css is written as calc(var(--k) * Npx) by scripts/wearabouts.mjs when the site is built, so here only --k is set.
    This runs before the first picture, so the page never shows at a wrong size. kz=1.3: a fixed K, to look at it. */
 (function () {
   /* under 1100 px the card stands at the side when the window is wide enough for the figure and the card side by side */

@@ -1,5 +1,5 @@
 /* Joins two copies of a profile that were changed apart. window.GFMerge(base, mine, theirs) -> { me, renamed }
-   base: the copy that both sides had at the last sync, or null. No network, no page: tests/go-figure.test.mjs runs it in Node.
+   base: the copy that both sides had at the last sync, or null. No network, no page: tests/wearabouts.test.mjs runs it in Node.
    A thing that only one side changed keeps that change. When both changed the same thing, the side that was saved last wins. */
 (function (root) {
   'use strict';

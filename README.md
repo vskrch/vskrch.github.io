@@ -56,8 +56,8 @@ because of the network. Tests: `node --test tests/*.test.mjs`.
 - Deployment is `.github/workflows/pages.yml` (push to `main`, daily, manual). In the repo settings, set
   Pages, Build and deployment, Source to **GitHub Actions**. GitHub pauses scheduled workflows after 60 days
   without repo activity, so re-enable it or push a commit if the daily run stops.
-- The root site deliberately has no service worker: it must not control `/Piano/` or `/Quintara/`. `/go-figure/` has its own, scoped to that folder.
-- Go Figure is plain scripts in `public/go-figure/js/` (the map is at the top of its `index.html`). `scripts/go-figure.mjs` scales its style sheet and stamps every file with its hash into the service worker, so an installed copy changes from one whole version to the next and never mixes two.
+- The root site deliberately has no service worker: it must not control `/Piano/` or `/Quintara/`. `/wearabouts/` has its own, scoped to that folder.
+- Wearabouts is plain scripts in `public/wearabouts/js/` (the map is at the top of its `index.html`). `scripts/wearabouts.mjs` scales its style sheet and stamps every file with its hash into the service worker, so an installed copy changes from one whole version to the next and never mixes two.
 - `server/` is optional: a Cloudflare Worker that shares one AI key behind access codes and syncs closets. See [server/README.md](server/README.md). It is not part of the Pages build.
 - `public/` is copied to the site root as is (favicon, social preview image, `robots.txt`). `brand/` holds the SVG
   sources for `public/og.png` and `public/apple-touch-icon.png`, rendered with
@@ -65,4 +65,4 @@ because of the network. Tests: `node --test tests/*.test.mjs`.
 
 ## License
 
-The site code is [MIT](LICENSE), except `public/go-figure/`, see its `NOTICE.txt`. The screenshots in `assets/projects/` show other projects and stay under those projects' own terms.
+The site code is [MIT](LICENSE), except `public/wearabouts/`, see its `NOTICE.txt`. The screenshots in `assets/projects/` show other projects and stay under those projects' own terms.

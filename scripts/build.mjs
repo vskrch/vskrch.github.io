@@ -7,7 +7,7 @@ import { readFile, writeFile, mkdir, cp, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { finishGoFigure } from './go-figure.mjs';
+import { finishWearabouts } from './wearabouts.mjs';
 
 export const OWNER = 'vskrch';
 export const SITE_URL = `https://${OWNER}.github.io/`;
@@ -310,7 +310,7 @@ export async function main({ argv = process.argv.slice(2), env = process.env, ro
   await rm(dist, { recursive: true, force: true });
   await mkdir(path.join(dist, 'assets', 'covers'), { recursive: true });
   await cp(path.join(root, 'public'), dist, { recursive: true });
-  if (existsSync(path.join(dist, 'go-figure', 'sw.js'))) await finishGoFigure(path.join(dist, 'go-figure'));
+  if (existsSync(path.join(dist, 'wearabouts', 'sw.js'))) await finishWearabouts(path.join(dist, 'wearabouts'));
   if (existsSync(path.join(root, 'assets'))) await cp(path.join(root, 'assets'), path.join(dist, 'assets'), { recursive: true });
   await cp(path.join(root, 'src', 'app.js'), path.join(dist, 'assets', 'app.js'));
 

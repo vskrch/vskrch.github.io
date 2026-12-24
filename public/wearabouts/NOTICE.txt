@@ -1,0 +1,7 @@
+This folder is not covered by this repository's MIT licence.
+Wearabouts is an adapted copy of a Claude artifact named "Go Figure"; its original author keeps their rights, and the product and garment photos in it stay under their owners' terms.
+Fonts: League Gothic and Libre Franklin, SIL Open Font License 1.1.
+Body estimates from a photo or from weight: numbers fitted on the BodyM dataset of Amazon, CC BY-NC 4.0 (no commercial use).
+Photos of the clothes of "Woman 1": clothing-dataset and clothing-dataset-small, CC0 1.0. Skin colours: Monk Skin Tone Scale, CC BY 4.0.
+Added here: the name, the web app manifest, service worker, icons, head tags, AI settings (ai.js), the men's figure, clothes and examples, the 360 degree view the live forecast, bulk import, backup and sync, the face on the figure, and the try-on picture.
+Body shapes: straight-line fits to ANSUR II (US Army, 2012, public domain). Forecast: Open-Meteo (CC BY 4.0).

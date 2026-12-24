@@ -1,6 +1,6 @@
 {
   // One AI key and one closet copy for the people you invite. See README.md.
-  "name": "go-figure",
+  "name": "wearabouts",
   "main": "src/index.mjs",
   "compatibility_date": "2026-12-01",
   "durable_objects": { "bindings": [{ "name": "LEDGER", "class_name": "Ledger" }, { "name": "CLOSET", "class_name": "Closet" }] },

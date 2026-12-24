@@ -217,7 +217,7 @@
   const LETTERS = 'ABCDE', LIMIT = 1900;
   function message(sort, kept, o) {
     o = o || {}; const m = o.m, cur = o.cur || 'USD', kinds = (kept || []).slice(0, 5), sized = sort.slot !== 'bag' && sort.slot !== 'scarf' && sort.slot !== 'hat';
-    const head = 'Please find real ' + sort.many + ' for me in shops, for my artifact "' + (o.title || 'Go Figure') + '"' + (o.id ? ' (id ' + o.id + ')' : '') + '.' + (sized ? (SK.man ? ' Look in the men’s range.' : ' Look in the women’s range.') : '');
+    const head = 'Please find real ' + sort.many + ' for me in shops, for my artifact "' + (o.title || 'Wearabouts') + '"' + (o.id ? ' (id ' + o.id + ')' : '') + '.' + (sized ? (SK.man ? ' Look in the men’s range.' : ' Look in the women’s range.') : '');
     const me = !sized ? '' : sort.slot === 'shoes' ? 'Ask me my shoe size before you search.' : m ? 'Me: ' + m.height + ' cm tall. Chest ' + m.chest + ' cm, waist ' + m.waist + ', hips ' + m.hips + ', shoulders ' + m.shoulders + '. Sizes differ by shop: read the size chart of each shop and choose by my ' + (sort.slot === 'bottom' ? 'waist and hips' : 'chest') + '.' : 'Ask me my size before you search.';
     const budget = o.max ? 'Budget: at most ' + o.max + ' ' + cur + ' each.' : 'Budget: not decided. Show one cheaper and one better product for each letter.';
     const never = o.offs && o.offs.length ? 'Never: ' + o.offs.slice(0, 8).join(', ') + '.' : '', own = o.own && o.own.length ? 'I own: ' + o.own.slice(0, 4).map(low1).join(', ') + '. Do not send things like those.' : '';

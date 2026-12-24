@@ -59,11 +59,11 @@
   window.addEventListener('online', () => later(1000));
   document.addEventListener('visibilitychange', () => { if (!document.hidden) later(800); });
 
-  /* An invitation link: …/go-figure/#join=<address>~<code>. The part after # is never sent to a server. It is used only after a yes. */
+  /* An invitation link: …/wearabouts/#join=<address>~<code>. The part after # is never sent to a server. It is used only after a yes. */
   window.addEventListener('gf-ready', () => {
     const m = /^#join=(.+)~([\w-]+)$/.exec(location.hash); if (!m) return; history.replaceState(null, '', location.pathname + location.search);
     let url = ''; try { url = decodeURIComponent(m[1]); } catch (e) {} if (!okUrl(url)) return;
-    const d = window.GFBox('joinbox', 'Sign in', '<p>This link signs you in to the Go Figure server <b></b>.</p><p>It gives you AI answers without a key of your own. The words and photos that you give the AI go through this server. Continue only if you know who sent you the link.</p><p class="say" role="status"></p><div class="acts-row"><button type="button" class="btn solid" data-yes>Sign in</button></div>');
+    const d = window.GFBox('joinbox', 'Sign in', '<p>This link signs you in to the Wearabouts server <b></b>.</p><p>It gives you AI answers without a key of your own. The words and photos that you give the AI go through this server. Continue only if you know who sent you the link.</p><p class="say" role="status"></p><div class="acts-row"><button type="button" class="btn solid" data-yes>Sign in</button></div>');
     d.querySelector('b').textContent = new URL(url).host;
     d.querySelector('[data-yes]').onclick = async (ev) => { ev.target.disabled = true; try { const me = await call('/v1/me', { creds: { url, code: m[2] } }); save({ url, code: m[2], name: me.name }); window.GoFigureAI.useServer(); } catch (e) { d.querySelector('.say').textContent = e.message; ev.target.disabled = false; } };
   });

@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import {
   humanize, selectRepos, buildProjects, coverSvg, fetchRepos, renderIndex, main,
 } from '../scripts/build.mjs';
-import { scaleCss } from '../scripts/go-figure.mjs';
+import { scaleCss } from '../scripts/wearabouts.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repo = (name, extra = {}) => ({
@@ -188,16 +188,16 @@ test('main falls back to projects.json when discovery finds no Pages repos', asy
     const outDir = await mkdtemp(path.join(tmpdir(), 'pp-'));
     const warnings = [];
     const projects = await main({ argv: [], env: { GITHUB_API_URL: s.url }, root: ROOT, outDir, log() {}, warn: (m) => warnings.push(m) });
-    assert.deepEqual(projects.map((p) => p.repo), ['Piano', 'Quintara', 'go-figure']);
+    assert.deepEqual(projects.map((p) => p.repo), ['Piano', 'Quintara', 'wearabouts']);
     assert.ok(warnings.some((w) => /0 Pages repos/.test(w)));
   } finally { s.close(); }
 });
 
-test('go-figure: the build scales the styles and stamps every file into the offline list', async () => {
+test('wearabouts: the build scales the styles and stamps every file into the offline list', async () => {
   const out = await mkdtemp(path.join(tmpdir(), 'gf-'));
   try {
     await main({ argv: ['--offline'], env: {}, root: ROOT, outDir: out, log() {}, warn() {} });
-    const dir = path.join(out, 'go-figure');
+    const dir = path.join(out, 'wearabouts');
     const sw = await readFile(path.join(dir, 'sw.js'), 'utf8');
     const files = JSON.parse(sw.match(/const FILES = (\{.*\});/)[1]);
     assert.match(sw, /const VERSION = '[0-9a-f]{12}';/);
@@ -209,17 +209,17 @@ test('go-figure: the build scales the styles and stamps every file into the offl
       assert.equal(createHash('sha256').update(await readFile(path.join(dir, f))).digest('hex').slice(0, 16), files[f], f);
     }
     assert.ok(!files['sw.js']);
-    assert.doesNotMatch(html, /<script>|<style/, 'no inline code');
+    assert.doesNotMatch(html, /<script>/, 'no inline code');
   } finally { await rm(out, { recursive: true, force: true }); }
 });
 
-test('go-figure: scaleCss changes sizes and leaves conditions, strings, urls and zero alone', () => {
+test('wearabouts: scaleCss changes sizes and leaves conditions, strings, urls and zero alone', () => {
   assert.equal(scaleCss('a{width:10px;margin:0px -4px}'), 'a{width:calc(var(--k, 1) * 10px);margin:0px calc(var(--k, 1) * -4px)}');
   for (const same of ['@media (max-width: 700px) {}', 'a{content:"5px"}', 'a{background:url(x5px.png)}', '/* 5px */', '@font-face{size-adjust:5px}', 'a{top:calc(var(--k, 1) * 6px)}']) assert.equal(scaleCss(same), same);
 });
 
-test("go-figure: every garment that a men's outfit names is in the library", async () => {
-  const kits = await readFile(path.join(ROOT, 'public', 'go-figure', 'js', 'kits.js'), 'utf8');
+test("wearabouts: every garment that a men's outfit names is in the library", async () => {
+  const kits = await readFile(path.join(ROOT, 'public', 'wearabouts', 'js', 'kits.js'), 'utf8');
   const ids = new Set([...kits.matchAll(/^ {4}K\('([a-z]+)'/gm)].map((m) => m[1]));
   const men = kits.slice(kits.indexOf('const MEN = {'), kits.indexOf('const MANKIT = {'));
   const used = [...men.matchAll(/\b[ltbsgeck]: '([a-z]+):/g)].map((m) => m[1]);

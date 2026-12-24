@@ -1,4 +1,4 @@
-/* AI settings for Go Figure: Claude, ChatGPT (OpenAI), Gemini, OpenRouter, or any OpenAI-compatible server.
+/* AI settings for Wearabouts: Claude, ChatGPT (OpenAI), Gemini, OpenRouter, or any OpenAI-compatible server.
    The page was written for a host that gives it window.claude.use('sample'). This file gives it the same function,
    backed by the provider and key that the person sets. Requests go straight from the browser to that provider. */
 (function () {

@@ -1,4 +1,4 @@
-# Go Figure server
+# Wearabouts server
 
 Optional. It gives the people you invite AI answers and outfit pictures with one key that only the server knows, and keeps a closet the same on several devices.
 
@@ -35,7 +35,7 @@ npx wrangler deploy                        # prints the address
 3. Invite people:
 
 ```sh
-export GF_SERVER=https://go-figure.<you>.workers.dev
+export GF_SERVER=https://wearabouts.<you>.workers.dev
 read -rs GF_ADMIN && export GF_ADMIN       # paste the admin token
 npm run people -- add "Me" 5               # 5 dollars a month; prints an invitation link once
 npm run people -- list

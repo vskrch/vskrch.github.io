@@ -1,5 +1,5 @@
 {
-  "name": "go-figure-server",
+  "name": "wearabouts-server",
   "private": true,
   "type": "module",
   "scripts": {

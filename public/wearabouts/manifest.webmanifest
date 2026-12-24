@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "Go Figure",
-  "short_name": "Go Figure",
+  "name": "Wearabouts",
+  "short_name": "Wearabouts",
   "description": "Outfits from your own closet on a 3D figure, picked for the weather. Works offline.",
   "lang": "en",
   "start_url": "./",

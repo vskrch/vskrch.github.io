@@ -15,4 +15,5 @@
     b.type = 'button'; b.className = 'btn sm'; b.textContent = 'OK'; b.addEventListener('click', function () { d.remove(); }); d.appendChild(s); d.appendChild(b); document.body.appendChild(d); }
   window.addEventListener('error', function (e) { if (!first) first = String(e && e.message || 'a script failed') + (e && e.lineno ? ' (line ' + e.lineno + ')' : ''); setTimeout(say, 1500); late(e); });
   window.addEventListener('unhandledrejection', function (e) { if (!first) first = String(e && e.reason && (e.reason.message || e.reason) || 'a step failed'); });
-  setTimeout(say, 8000); })();
+  /* counted from the moment when every file has come: a slow connection is not a failure */
+  window.addEventListener('load', function () { setTimeout(say, 8000); }); })();
