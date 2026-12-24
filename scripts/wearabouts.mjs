@@ -7,7 +7,7 @@ import path from 'node:path';
 const PX = /calc\(var\(--k[^)]*\) \* [^)]*\)|\/\*[\s\S]*?\*\/|url\(\s*(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^)"']*)\s*\)|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|@(?:media|supports|container)[^{]*|@(?:font-face|property)[^{]*\{[^}]*\}|(^|[^\w#.-])(-?)(\d*\.?\d+)px\b/g;
 export const scaleCss = (css) => css.replace(PX, (m, pre, sign, n) => (n == null || +n === 0 ? m : `${pre}calc(var(--k, 1) * ${sign}${n}px)`));
 
-const SKIP = new Set(['sw.js', 'NOTICE.txt']);
+const SKIP = new Set(['sw.js', 'NOTICE.txt', 'LICENSE.txt']);
 export async function listFiles(dir, base = '') {
   const out = [];
   for (const e of await readdir(path.join(dir, base), { withFileTypes: true })) {

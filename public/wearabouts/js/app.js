@@ -674,7 +674,7 @@
   /* facts arrive faster than they can be read: each one stays for 1.3 seconds before the next one takes its place */
   const wallSay = t => { t = String(t); if (demo) t = t.replace(' · today · ', ' · ').replace(/^Usual in [A-Z][a-z]+: /, 'Usual: ');   /* r133: the sentence of the example says "today": the facts name no other day */ t = t.replace(/^Good near your face$/, 'Complements your complexion'); return prof().me ? t : t.replace('your complexion', 'the complexion').replace('near your face', 'with this skin colour'); };
   function pushWall(l) { const w = state.wall; if (!w || !l || !l.wall || (l.state === 'none' && !l.short) || w.seen[l.wall]) return; w.seen[l.wall] = 1; w.q.push(l); if (!w.t) nextWall(w); }
-  function nextWall(w) { w.t = 0; if (state.wall !== w || !state.asking) return; const l = w.q.shift(); if (!l) return; w.word = l.wall; if (l.short) w.shown.push({ t: wallSay(l.short), id: l.id || '', dots: (l.dots || []).filter(h => /^#[0-9a-f]{6}$/i.test(h)) }); syncWall(); renderCover(false); w.t = setTimeout(() => nextWall(w), demo && demo.fast ? (demoSeen ? 900 : 300) : 1300); }
+  function nextWall(w) { w.t = 0; if (state.wall !== w || !state.asking) return; const l = w.q.shift(); if (!l) return; w.word = l.wall; if (l.short) w.shown.push({ t: wallSay(l.short), id: l.id || '', dots: (l.dots || []).filter(h => /^#[0-9a-f]{6}$/i.test(h)) }); syncWall(); renderCover(false); w.t = setTimeout(() => nextWall(w), 1300); }
   /* the two parts of a number word: [digits, unit] of a temperature, [sign, digits] or [digits, currency] of a price. Any other word: null */
   function wallParts(w) { let m = /^(-?\d+)°$/.exec(w); if (m) { let u = 'C'; try { u = tempUnit(); } catch (e) {} return [m[1], '°' + u]; } m = /^((?:CA|A)?[$£€¥])(\d[\d.,]*)$/.exec(w); if (m) return [m[1], m[2]]; m = /^(\d[\d.,]*) ([A-Z]{3})$/.exec(w); return m ? [m[1], m[2]] : null; }
   function drawWall(delay, dur) {
@@ -1101,26 +1101,12 @@
   const rollHTML = (id, t) => '<span class="roll" id="' + id + '" data-t="' + esc(t) + '">' + String(t).split('').map(c => '<span class="' + dcl(c) + '"><i>' + esc(c) + '</i></span>').join('') + '</span>';
   function setRoll(el, t, dir) { if (!el) return; t = String(t); const old = el.dataset.t || ''; if (old === t) return; el.dataset.t = t; const pad = Math.max(old.length, t.length), a = old.padStart(pad, ' '), b = t.padStart(pad, ' ');
     el.innerHTML = b.split('').map((c, i) => c === ' ' ? '' : a[i] !== c && !reduced() ? '<span class="' + dcl(c) + ' go' + (dir < 0 ? ' dn' : '') + '"><i>' + esc(a[i] === ' ' || (a[i] === '½') !== (c === '½') ? '' : a[i]) + '</i><i>' + esc(c) + '</i></span>' : '<span class="' + dcl(c) + '"><i>' + esc(c) + '</i></span>').join(''); }
-  /* Notes written by Claude ahead of time, one set for each example, from the same facts the buttons send. They show
-     what Claude adds before anyone asks. Dates are left out of them, because an example's dates move with today's. */
-  const EXNOTES = [
-    { log: 'The redness goes up two times: after the week of cold wind, and after the new acid toner. When the toner stops, it goes down. The latest entry is the same as the first.',
-      p: { '2025.04': 'Dark blue with dark grey is a recommended colour pair, so the dark grey jeans look good with this sweater. The off-white wool trousers make a lighter outfit. Wear them while the weather is cold.' } },
-    { log: 'The two weeks at the beach made the skin darker and more yellow. Since then it gets a little lighter at every entry, as a tan fades. It is still slightly darker than at the start.',
-      p: { '2025.03': 'Orange-brown with dark brown is a recommended colour pair, and the lighter colour is near the face. The dark blue jeans are also a recommended pair. Then the sweater is the only yellowish colour.' } },
-    { log: 'The colour almost does not change. The skin becomes less even when the spots appear, and more even at every entry after the azelaic acid starts. The latest entry is the most even.',
-      p: { '2025.02': 'Pale yellow with black is a recommended colour pair. The black trousers are the only item here that makes it. A green, such as Rainette Green, would be a good colour to add next.' } },
-    { log: 'The first two entries are the lightest. This fits the note about dry skin while the heating was on. After the thicker cream, the skin is a little darker, more yellow and more even.',
-      p: { '2025.01': 'Pale yellow with black is a recommended colour pair, and the black jeans make it. The off-white wool trousers make a lighter outfit. A dark green would be a good colour to add next.' } }
-  ];
-  const exNote = k => { if (isMe()) return ''; const n = EXNOTES[state.who]; return !n ? '' : k === 'log' ? n.log : (n.p[k.slice(2)] || ''); };
   /* under every note from Claude: exactly what was sent, and what was not */
   const RCPT = { log: ['the dates, the colour values and the notes of this diary', 'photos'], piece: ['this item, and the names and colours of the other items', 'photos, skin colour, measurements'] };
   const rcptHTML = (k, before) => { const r = RCPT[k === 'log' ? 'log' : 'piece']; return '<p class="rcpt"><b>' + (before ? 'If you ask, this is sent to Claude:' : 'Sent to Claude:') + '</b> ' + r[0] + '. <b>Not sent:</b> ' + r[1] + '.</p>'; };
-  /* Claude's words are set in the serif, on their own sheet. A new note takes the place of the one written ahead for an example. */
-  const claudeBox = (k, label) => { const n = state.notes[k], ex = n ? '' : exNote(k);
+  /* the words of the AI are set in the serif, on their own sheet. There is one only after the AI was asked */
+  const claudeBox = (k, label) => { const n = state.notes[k];
     if (n) return '<div class="claude r' + (n.busy ? ' busy' : '') + '" id="cl-' + k + '"><p class="by">' + (n.busy ? 'Claude (AI) is writing' : 'Claude (AI) wrote this now') + '</p><p class="said">' + esc(n.text || '…') + '</p>' + rcptHTML(k) + '</div>';
-    if (ex) return '<div class="claude r" id="cl-' + k + '"><p class="by">Claude (AI) wrote this</p><p class="said">' + esc(ex) + '</p>' + (cap.sample ? '<p><button class="link" data-ask="' + k + '">Ask Claude again</button></p>' + rcptHTML(k, true) : '') + '</div>';
     /* r134: for an item the button stands alone. What is sent is its hint, and it stands with the answer */
     if (cap.sample && k.slice(0, 2) === 'p:') return '<div class="claude ask plain" id="cl-' + k + '"><button class="btn" data-ask="' + k + '" title="Sent to Claude: ' + RCPT.piece[0] + '. Not sent: ' + RCPT.piece[1] + '.">' + label + '</button></div>';
     return cap.sample ? '<div class="claude ask r" id="cl-' + k + '"><button class="btn" data-ask="' + k + '">' + label + '</button>' + rcptHTML(k, true) + '</div>' : ''; };
@@ -1474,7 +1460,7 @@
     const rb = l => { const m = !l.plan ? mixOf(l) : null; return m && m.base !== l.items ? Object.assign({}, l, { items: m.base }) : l; };   /* r118 */
     const chg = l => !!cur && cur.id === l.id && (l.plan ? !!(state.vhist && (state.vhist[l.id] || []).length) : (m => !!m && SK.lineOf(m.base) !== SK.lineOf(l.items))(mixOf(l)));   /* r147 */
     /* r157: an answer card says the words of its request. st: the style that a press on the card turns on, when it is not the style that is on */
-    const rqTag = l => { if (l.plan && l.plan.auto) return ''; const dm = l.plan && l.plan.demo ? DEMOS.find(x => x.want === l.want) : null; if (dm) return dm.sh || dm.lab; const w = String(l.want || '').trim(); if (!w) return ''; if (rqTag.c[w] == null) { let ev = ''; try { const rq = window.SP.readRequest(w, { unit: tempUnit() }); ev = rq.occ && rq.occ.id !== 'day' ? String(rq.occName || '').replace(/^(a|an|the) /, '') : ''; } catch (e) {} rqTag.c[w] = S.cap1(ev || w); }   /* r165: a request that names no event says its own words */ return rqTag.c[w]; }; rqTag.c = rqTag.c || {};
+    const rqTag = l => { if (l.plan && l.plan.auto) return ''; const w = String(l.want || '').trim(); if (!w) return ''; if (rqTag.c[w] == null) { let ev = ''; try { const rq = window.SP.readRequest(w, { unit: tempUnit() }); ev = rq.occ && rq.occ.id !== 'day' ? String(rq.occName || '').replace(/^(a|an|the) /, '') : ''; } catch (e) {} rqTag.c[w] = S.cap1(ev || w); }   /* r165: a request that names no event says its own words */ return rqTag.c[w]; }; rqTag.c = rqTag.c || {};
     /* r158: the title beside the figure (or in the card's head) names the outfit that is worn: its card does not say the name a second time (tnm) */
     const tn = (() => { try { if (!cur || deckOf(cur)) return false; const c = coverFor(); return !!c && !!c.t && c.t === nameNow(rb(cur)); } catch (e) { return false; } })();
     /* r161: one card for one request. The outfits of one answer, and the ones that "Another outfit" added, share a card: it shows the one that is worn, or the one of them that was worn last. An outfit that is kept for a day has its own card. */
@@ -1773,91 +1759,12 @@
     liveT = 0; if (state.asking || (state.cityAsk && isMe())) return; const was = lookNow(), wasLine = was ? SK.lineOf(was.items) : '', r = (() => { try { return liveLook(); } catch (e) { return null; } })(), now = lookNow();
     if ((now ? SK.lineOf(now.items) : '') !== wasLine) { applyStage(); renderMarks(false); const lb = $('lookbox'), lkit = $('lookkit'), lr = $('lookrest'); if (lb && now) { if (lkit && lr) { lkit.innerHTML = lookHTML(now, 'kit'); lr.innerHTML = lookHTML(now, 'rest'); } else lb.innerHTML = lookHTML(now); } }
   }
-  /* ---- the example of a first visit: one stored request and its stored answer, shown with the code that shows a real answer. Nothing is sent. ----
-     demo: { phase: 'type' (the sentence writes itself) | 'play' (the wait), skipped: a touch asked for the end, wake: ends the wait } */
-  const DEMOS = [{ lab: 'A baseball game', sh: 'Baseball', want: 'I’m going to a baseball game in SF today', now: { date: new Date().getFullYear() + '-06-13', time: '10:00', zone: 'America/Los_Angeles' },
-    weather: { source: 'table', usual: true, place: 'San Francisco', tempC: [13, 19], windKmh: 24, rainChance: 3 },
-    answer: { say: 'Cool, with wind from the bay. Wear layers that you can close.',
-      outfit: { word: 'Ballpark', name: 'Denim jacket, striped T-shirt, jeans', pieces: [{ piece: 'own:p.06', why: 'Stops the wind in the upper seats' }, { piece: 'own:p.01', why: 'Light when you sit in the sun' }, { piece: 'own:p.09', why: 'Cover your legs on a cold seat' }, { piece: 'own:p.13', why: 'Many stairs and a long walk' }, { piece: 'crossbag:#111314', why: 'Backpacks are not allowed there' }, { piece: 'cap:#111314', why: 'Shade at 1 pm, in a Giants colour' }] },
-      second: { word: 'Evening', name: 'Denim jacket and navy sweater', when: 'If the game is in the evening', pieces: [{ piece: 'own:p.06', why: 'Stops the wind in the upper seats' }, { piece: 'own:p.04', why: 'Warmer after sunset' }, { piece: 'own:p.09', why: 'Cover your legs on a cold seat' }, { piece: 'own:p.13', why: 'Many stairs and a long walk' }, { piece: 'crossbag:#111314', why: 'Backpacks are not allowed there' }] },
-      carry: [{ what: 'Sunscreen', why: 'You sit in the sun for hours' }, { what: 'The navy sweater', why: 'It gets cold fast after 4 pm' }],
-      missing: [{ what: 'A small bag with a long strap', why: 'The closet has no bag', piece: 'crossbag:#111314' }, { what: 'A black cap', why: 'The closet has no cap', piece: 'cap:#111314' }],
-      assumed: ['The game is in the afternoon and you sit outside.'], known: ['Oracle Park does not allow backpacks.', 'The upper seats get wind from the bay.', 'The colours of the Giants are black and orange.'] } },
-  { lab: 'Work', sh: 'Work', want: 'I’m going to the office in Chicago today', now: { date: new Date().getFullYear() + '-10-06', time: '08:00', zone: 'America/Chicago' },
-    weather: { source: 'table', usual: true, place: 'Chicago', tempC: [10, 18], windKmh: 19, rainChance: 20 },
-    answer: { say: 'A cool morning and a mild afternoon. A blazer is warm enough.',
-      outfit: { word: 'Office', name: 'Navy blazer, striped shirt, cream trousers', pieces: [{ piece: 'own:p.07', why: 'Warm enough for a cool morning' }, { piece: 'own:p.03', why: 'A collar is right for a meeting' }, { piece: 'own:p.10', why: 'Light under the dark jacket' }, { piece: 'own:p.14', why: 'Flat, for the walk from the train' }, { piece: 'tote:#5a4130', why: 'Room for a laptop' }] },
-      carry: [{ what: 'A small umbrella', why: 'Rain is possible in the afternoon' }],
-      missing: [{ what: 'A large bag', why: 'The closet has no bag', piece: 'tote:#5a4130' }],
-      assumed: ['Your office does not ask for a suit.'], known: ['Chicago has strong wind from the lake.'] } },
-  { lab: 'Dinner', sh: 'Dinner', want: 'Dinner at a restaurant in New York tonight', now: { date: new Date().getFullYear() + '-05-15', time: '17:00', zone: 'America/New_York' },
-    weather: { source: 'table', usual: true, place: 'New York', tempC: [13, 22], windKmh: 14, rainChance: 10 },
-    answer: { say: 'A mild evening. A dress in one dark colour looks dressed up.',
-      outfit: { word: 'Dinner', name: 'Navy dress, brown flats', pieces: [{ piece: 'own:p.12', why: 'One piece, and you are dressed up' }, { piece: 'own:p.14', why: 'Flat, easy to walk in' }, { piece: 'handbag:#5a4130', why: 'Small enough for the table' }] },
-      carry: [{ what: 'The trench coat', why: 'It is cooler when you leave' }],
-      missing: [{ what: 'A small bag', why: 'The closet has no bag', piece: 'handbag:#5a4130' }],
-      assumed: ['The restaurant is not formal.'], known: ['Most restaurants in New York have no dress code.'] } },
-  { lab: 'A weekend walk', sh: 'A walk', want: 'A walk in the park in Boston on Saturday', now: { date: new Date().getFullYear() + '-10-10', time: '09:00', zone: 'America/New_York' },
-    weather: { source: 'table', usual: true, place: 'Boston', tempC: [9, 17], windKmh: 18, rainChance: 15 },
-    answer: { say: 'Cool and dry. Wear a coat that you can open, and shoes for walking.',
-      outfit: { word: 'Saturday', name: 'Trench coat, navy sweater, jeans', pieces: [{ piece: 'own:p.08', why: 'Open when you walk, closed in wind' }, { piece: 'own:p.04', why: 'Warm in the cool morning' }, { piece: 'own:p.09', why: 'Easy to walk in' }, { piece: 'own:p.13', why: 'Good on park paths' }, { piece: 'crossbag:#5a4130', why: 'Your hands stay free' }] },
-      carry: [{ what: 'Sunglasses', why: 'The sun is low in October' }],
-      missing: [{ what: 'A small bag with a long strap', why: 'The closet has no bag', piece: 'crossbag:#5a4130' }],
-      assumed: ['You walk for about one hour.'], known: ['Mornings in Boston are cool in October.'] } }];
-  let DEMO = DEMOS[0];
-  const LS_DEMO = LS + '-example'; let demo = null, demoSwallow = 0;
+  /* No stored answers: every answer comes from the AI that the person connected, or from the rules of this page, and says which. */
+  const LS_DEMO = LS + '-example', demo = null;   /* the original page played a stored example here; nothing plays now */
   const hasMine = () => !!(state.me.skin || state.me.m || (state.me.pieces || []).length || (state.me.log || []).length);
-  /* stands in the place of Claude: it waits while the wall shows the facts, then gives the stored answer */
-  let demoSeen = 0;   /* r145: how many example answers were played since the page opened */
-  function demoSample() { const s = async () => ({ text: '' }); s.limits = async () => ({}); s.json = () => new Promise(res => { let t = 0, iv = 0; const done = () => { clearTimeout(t); clearInterval(iv); if (demo) demo.wake = null; if (demo && demo.fast && !demo.skipped && !reduced()) demo.rev = 0; const o = JSON.parse(JSON.stringify(DEMO.answer)); if (tempUnit() === 'F') o.say = o.say.replace('13 to 19 °C', '55 to 66 °F'); res(o); }; if (!demo || demo.skipped) return done(); demo.wake = done;
-    /* the stored answer comes when the wall has shown its facts: each one stays for 1.3 s, the last one for 1.5 s. A slow first picture of the figure cannot cut them short. */
-    let seen = -1, k = 0, all = 0; iv = setInterval(() => { const w = state.wall, n = w ? w.shown.length : 0; all++; if (n !== seen) { seen = n; k = 0; } else k++; if (!w || k >= 66 || (demo && demo.fast && demoSeen ? n >= 1 && k >= 3 /* r145: after the first played answer, only the word of the event */ : !w.q.length && k >= (demo && demo.fast ? 3 : 12) && (n >= 4 || all >= 75))) done(); }, 120); }); return s; }
-  async function playDemo() {
-    if (!demo || demo.phase !== 'type' || state.asking || !window.SP || state.act !== 3 || prof().me) { demo = null; return; }
-    if (reduced()) demo.skipped = true;
-    for (let i = 1, st = demo.fast ? 3 : 1, L = DEMO.want.length; i <= L && !demo.skipped; i = i < L ? Math.min(L, i + st) : L + 1) { const el = $('lookwant'); if (el) el.value = DEMO.want.slice(0, i); await new Promise(r => setTimeout(r, demo && demo.fast ? 20 : 34)); }
-    if (!demo || state.act !== 3 || prof().me) { demo = null; return; }
-    demo.phase = 'play'; await askLook(DEMO.want, true, true);
-    if (demo && !demo.skipped && demo.rev != null && state.act === 3 && !prof().me) { const dl = lookNow(), n = dl && dl.plan && dl.plan.demo ? dl.items.length : 0; demo.phase = 'dress';
-      while (demo && !demo.skipped && demo.rev < n && state.act === 3 && !prof().me) { demo.rev++; wearChange(demo.rev > 1); /* r108: more pieces come soon: the fine picture waits for the last one */ if (demo.fast && demo.rev < n && stage && stage.calm) stage.calm(3000); await new Promise(r => { const t = setTimeout(r, demo.rev < n ? (demo.fast ? 320 : 1150) : demo.fast ? 300 : 500); demo.wake = () => { clearTimeout(t); r(); }; }); } }
-    const dressed = !!(demo && demo.rev != null), cut = !!(demo && demo.skipped); demo = null; demoSeen++; if (stage && stage.calmEnd) stage.calmEnd(); state.intro = false; try { localStorage.setItem(LS_DEMO, '1'); } catch (e) {} persist(false); if (dressed && state.act === 3) { wearChange(); if (!cut) MV.twirl(); } else if (state.act === 3) renderPlate(false); if (state.act === 3) renderCover(false);
-  }
-  /* any touch ends the example at once and shows its finished state. That touch does nothing else */
-  ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(t => window.addEventListener(t, ev => { if (!demo || demo.skipped || (t === 'keydown' && (ev.key === 'Tab' || ev.metaKey || ev.ctrlKey || ev.altKey))) return; demo.skipped = true; if (demo.phase === 'dress') { if (t === 'pointerdown') demoTap = { sel: tapAddr(ev.target), x: ev.clientX, y: ev.clientY, at: performance.now() }; } else if ((t === 'pointerdown' || t === 'keydown') && !(ev.target && ev.target.closest && ev.target.closest('#wait'))) { demoSwallow = performance.now(); demoLate = t === 'pointerdown' && demo.fast ? lateAddr(ev.target) : ''; ev.stopPropagation(); if (t === 'keydown') ev.preventDefault(); } if (demo.wake) demo.wake(); }, { capture: true, passive: t === 'wheel' || t === 'touchstart' }));
-  window.addEventListener('click', ev => { if (demoTap) { const d = demoTap; if (performance.now() - d.at > 1500) demoTap = null; else if (ev.isTrusted) { if (ev.target && ev.target.isConnected) { demoTap = null; return; } ev.stopPropagation(); ev.preventDefault(); return tapAgain(); } }
-    if (demoSwallow && performance.now() - demoSwallow < 800) { demoSwallow = 0; ev.stopPropagation(); ev.preventDefault(); if (demoLate && ev.isTrusted) lateTap(demoLate); demoLate = ''; } }, true);
-  /* r132: the visitor pressed an answer, it plays, and the visitor presses another answer, a section or a tab. The play ends, and when the page is still again that control is pressed.
-     Before, the second press only ended the play. Only these three kinds of control: a press on "Ask" must never send a sentence by itself. */
-  let demoLate = '';
-  let lateLook = null;
-  const lateAddr = tg => { lateLook = null; if (!tg || !tg.closest) return ''; const card = tg.closest('.lookc[data-look]'); if (card) { lateLook = { id: card.dataset.look, style: styleNow(), key: prof().key }; return '.lookc'; }
-    const b = tg.closest('button, [role="button"]'); return b && !b.closest('.askbar, #wait, .okit, #slip') ? tapAddr(b) : ''; };
-  const lateTap = sel => { const card = lateLook; lateLook = null; const t0 = performance.now(), iv = setInterval(() => { if (performance.now() - t0 > 4000) return clearInterval(iv); if (demo || state.asking) return; clearInterval(iv);
-    if (card) { const k = prof().key, st0 = state.style[k]; if (k !== card.key || state.act !== 3 || state.draft) return; state.style[k] = card.style; if (!looksNow().some(x => x.id === card.id && !x.deck)) { state.style[k] = st0; return; } state.sub[3] = 'style'; state.look[k] = card.id; state.askmsg = ''; wearChange(); syncWall(); renderCover(false); return; }
-    let el = null; try { el = document.querySelector(sel); } catch (e) {} if (el && !el.disabled) el.click(); }, 40); };
-  /* r145: the play ended at "pointer down" and the panel was drawn again: the browser makes no click. The press is taken from "pointer up". */
-  window.addEventListener('pointerup', () => { if (!demoLate || !demoSwallow) return; const sel = demoLate, at = demoSwallow; setTimeout(() => { if (demoLate === sel && demoSwallow === at) { demoSwallow = 0; demoLate = ''; lateTap(sel); } }, 120); }, true);
-  /* r122: the thing under the finger may be drawn again when the example ends (then the browser makes no press): the same control is found again by its place and pressed */
-  let demoTap = null;
-  const tapAddr = t => { const b = t && t.closest ? t.closest('button, a[href], [role="button"], label, summary') : null; if (!b) return ''; if (b.id) return '#' + CSS.escape(b.id); const host = b.parentElement ? b.parentElement.closest('[id]') : null, ds = Object.keys(b.dataset).map(k => '[data-' + k.replace(/[A-Z]/g, m => '-' + m.toLowerCase()) + '="' + CSS.escape(b.dataset[k]) + '"]').join(''); return ds ? (host ? '#' + CSS.escape(host.id) + ' ' : '') + ds : ''; };
-  const tapAgain = () => { const d = demoTap; demoTap = null; let el = null; try { el = d && d.sel ? document.querySelector(d.sel) : null; } catch (e) {} if (el && !el.disabled) el.click(); };
-  window.addEventListener('pointerup', ev => { const d = demoTap; if (!d) return; if (Math.hypot(ev.clientX - d.x, ev.clientY - d.y) > 10) { demoTap = null; return; } setTimeout(() => { if (demoTap === d) tapAgain(); }, 90); }, true);
-  window.addEventListener('pointercancel', () => { demoTap = null; }, true);
-  /* r77: the answers under "Where are you going?": [the sentence that is asked, the words on the button]. The first example person has a stored answer for the first one. */
+  /* r77: the answers under "Where are you going?": [the sentence that is asked, the words on the button]. */
   const ASKS = [['I’m going to work today', 'Work'], ['Dinner in the city tonight', 'Dinner'], ['A walk in the park on Saturday', 'A weekend walk', 'A walk'], ['A wedding in July', 'A wedding', 'Wedding']];
-  const askChips = () => !prof().me && state.who === EX0 ? DEMOS.map(d => [d.want, d.lab, d.sh]) : ASKS;
-  function replayDemo(di, fast) { DEMO = DEMOS[di | 0] || DEMOS[0]; closeSheet(); if (state.asking) stopAsk('left'); if (state.who !== EX0) setWho(EX0, true); state.sub = state.sub || {}; state.sub[3] = 'style'; { const k0 = prof().key; if (!lookNow() || lookNow().deck) { state.style[k0] = null; delete state.look[k0]; } } const here = state.act === 3; if (!here) go(3); demo = { phase: 'type', skipped: false, rev: reduced() || fast ? null : 0, fast: !!fast }; if (here) { state.draft = null; renderPlate(false); } if (stage) { applyStage(); renderMarks(false); } let n = 0; (function wait() { if (state.act === 3 && !go.pre && $('lookwant')) { renderCover(false); return setTimeout(playDemo, demo && demo.fast ? 60 : 500); } if (++n < 60) setTimeout(wait, 100); else demo = null; })(); }
-  /* the second example: what to buy. Three cards for the example person, made by the page's own rules. Nothing is sent. */
-  const DEMOBUY = 'I want to go shopping for some sweaters. What would look best on me?';
-  const DEMOSHOP = typeof EXSHOP === 'object' && EXSHOP ? EXSHOP : null, demoIds = () => DEMOSHOP.cards.map(k => k.kit + ':' + k.hex.slice(1));
-  /* the three cards of the example person with photos are stored, because the stored answer of the chat is for these three kinds */
-  function demoCards(sort, cx) { if (!DEMOSHOP || state.who !== EX0) return null; const SD = window.SD, out = DEMOSHOP.cards.map(k => { const c = SD.cardOf(sort, k.kit, k.n, k.hex, cx); if (!c) return null; c.say = k.say; SD.mark(c, sort, cx); c.say = k.say; c.word = (k.word || k.n).toUpperCase(); return c; }).filter(Boolean); return out.length === DEMOSHOP.cards.length ? out : null; }
-  function demoBuy() { const by = window.SD && !prof().me && !state.asking ? window.SD.readBuy(DEMOBUY) : null; if (by && by.sort) deckStart(by, DEMOBUY, true, demoCards(by.sort, deckCtx())); }
-  /* the products of the stored answer for the kinds that were kept. A card that was changed (“darker”) has no stored product. */
-  function demoFound(d) { const SD = window.SD, all = d.st.deck.cards, kept = d.st.kept; if (!DEMOSHOP || !d.demo || !d.stored || !kept.length) return null; const ids = demoIds(), cards = ids.map(id => all.find(c => c.id === id) || null);
-    const rp = SD.readProducts(DEMOSHOP.found, d.sort, cards, deckCtx(), { today: DEMOSHOP.at, cur: DEMOSHOP.cur, max: DEMOSHOP.max }); if (!rp.ok) return null; const list = rp.products.filter(x => cards[x.at] && kept.some(c => c.id === cards[x.at].id)); return list.length ? Object.assign({}, rp, { products: list }) : null; }
-  function demoShow(d) { const rp = demoFound(d); if (!rp) return; d.shop = { rp, list: rp.products.slice(), i: 0, kept: 0, undo: null }; d.msg = null; d.mode = 'prod'; shopWear(d); deckDraw(); }
-  function demoWear() { const k = prof().key, lk = (state.clooks[k] || []).find(l => l.plan && l.plan.demo); if (!lk) return replayDemo(); state.style[k] = 'claude'; state.look[k] = lk.id; state.draft = null; wearChange(); syncWall(); }
+  const askChips = () => ASKS;
   function askOwn() { const f = $('lookwant'); if (!f) return; f.value = ''; try { f.scrollIntoView({ block: 'center' }); } catch (e) {} f.focus(); }
   /* Claude chooses one outfit for a request, from the person's clothes and the list of shapes. The page checks every item of the answer before it shows it. */
   async function askLook0(text, fresh, isDemo, more) {
@@ -1890,7 +1797,7 @@
       if (canVary(lkv)) { state.askmsg = ''; return varyStep(stepWord(want)); } state.askmsg = lkv && lkv.plan && keptIs(lkv) ? 'This outfit is kept for ' + (laterIs(lkv) ? keptWord(lkv, true) : 'today') + '. Press Undo, then “' + want.replace(/[.!\s]+$/, '').toLowerCase() + '” changes it.' : 'First write where you are going. Then “' + want.replace(/[.!\s]+$/, '').toLowerCase() + '” changes that outfit.'; return renderPlate(false); }
     if (againWord(want) && !isDemo) { const b = document.querySelector('[data-planother]'), lkv = lookNow(); state.lookwant = ''; if (f) { f.value = ''; if (isPhone()) { try { f.blur(); } catch (e) {} } } { const ad = $('askdock'); if (ad) ad.classList.remove('has'); }
       if (b && lkv && lkv.plan) { state.askmsg = ''; b.click(); return; } state.askmsg = 'First write where you are going. Then “' + want.replace(/[.!\s]+$/, '').toLowerCase() + '” gives another outfit.'; return renderPlate(false); }
-    const SP = window.SP, smp = isDemo ? demoSample() : cap.sample;
+    const SP = window.SP, smp = cap.sample;
     if (!isDemo && !more && text == null) { const w0 = want.replace(/[’']/g, '').replace(/[.!\s]+$/, '').toLowerCase(), clr = () => { state.lookwant = ''; state.askmsg = ''; if (f) f.value = ''; const ad = $('askdock'); if (ad) ad.classList.remove('has'); };
       if (PRAISEW.test(w0)) { clr(); return renderPlate(false); }
       const press = /^(undo|back|go back|revert)$/.test(w0) ? '[data-varyundo], [data-planundo]' : /^((i will |ill )?(wear|keep) (it|this|that)( one)?)$/.test(w0) ? '[data-planwear]' : '', pb = press ? document.querySelector(press) : null; if (pb) { clr(); pb.click(); return; }
@@ -1918,13 +1825,13 @@
     clearTimeout(state.askT1); clearTimeout(state.askT2); state.askSlow = false; state.askAbort = null;
     if (smp && !isDemo) { const ac = typeof AbortController === 'function' ? new AbortController() : null; if (ac) { state.askAbort = ac; hooks.signal = ac.signal; }
       state.askT1 = setTimeout(() => { if (tok === state.askTok && state.asking) { state.askSlow = true; renderCover(false); } }, hooks.slowMs || 20000);
-      state.askT2 = setTimeout(() => { if (tok === state.askTok && state.asking) stopAsk('timeout'); }, hooks.limitMs || 90000); } if (isDemo) Object.assign(hooks, { now: Object.assign({}, DEMO.now, { unit: tempUnit() }), weather: async () => DEMO.weather });
+      state.askT2 = setTimeout(() => { if (tok === state.askTok && state.asking) stopAsk('timeout'); }, hooks.limitMs || 90000); } 
     let plan = null; try { plan = await SP.ask(smp, want, planCtx(), hooks); } catch (e) { plan = null; }
     if (tok !== state.askTok) return;   /* stopped: the page's own outfit stays */
-    if (!isDemo && plan && plan.code && failKind(plan.code) === 'not_granted') { cap.sample = null; cap.denied = true; } if (isDemo && plan) { plan.demo = true; plan.sent = []; }
+    if (!isDemo && plan && plan.code && failKind(plan.code) === 'not_granted') { cap.sample = null; cap.denied = true; }
     clearTimeout(state.askT1); clearTimeout(state.askT2); state.askSlow = false; state.askAbort = null;
     const failed = !!(plan && plan.by === 'page' && plan.code); document.body.classList.remove('asking', 'askq'); if (state.wall) { const w = state.wall; if (plan && w.key === key) plan.short = w.shown.concat(w.q.filter(l => l.short && !w.shown.some(f => f.t === wallSay(l.short))).map(l => ({ t: wallSay(l.short), id: l.id || '', dots: (l.dots || []).filter(h => /^#[0-9a-f]{6}$/i.test(h)) }))).slice(0, 5); clearTimeout(w.t); state.wall = null; } else if (isDemo && plan && mute.length) plan.short = mute.filter(l => l.short).map(l => ({ t: wallSay(l.short), id: l.id || '', dots: (l.dots || []).filter(h => /^#[0-9a-f]{6}$/i.test(h)) })).slice(0, 5);
-    state.asking = false; state.askMore = false; state.askLive = false; state.askDemo = false; if (more) { state.lookwant = ''; state.askFail = ''; return putMore(plan); }
+    state.asking = false; state.askMore = false; state.askLive = false; state.askDemo = false; document.querySelectorAll('.asks [data-eg]').forEach(b => { b.disabled = false; });   /* the answers under the question were drawn while the page was choosing */ if (more) { state.lookwant = ''; state.askFail = ''; return putMore(plan); }
     state.lookwant = plan ? '' : want; state.askFail = ''; state.askmsg = plan ? '' : 'The page could not make an outfit for these words.'; if (plan) put(plan); else wearChange();
     } catch (e) { askFault(tok, want); }
   }
@@ -2199,7 +2106,6 @@
     if (ds.deckagain != null) return deckAgain(); if (d.mode === 'choose') return;
     if (ds.deckskin != null) { /* the Colour tab: the list of skin colours is its first block when there is no skin colour */ jump(1); state.skinFor = 3; return; }
     if (ds.deckundo != null && d.shop && /^(prod|shopend)$/.test(d.mode)) return shopUndo(d);
-    if (how === 'found') return demoShow(d);
     if (how === 'shop') return d.mode === 'end' ? shopStart(d) : shopSheet();
     if (how === 'paste') { shopSheet.paste = true; shopSheet(); const f = $('shoppaste'); if (f) f.focus(); return; }
     if (how === 'pno' || how === 'pkeep') return shopReact(d, how === 'pkeep');
@@ -2238,14 +2144,10 @@
     if (d.mode === 'ask') { o.card = strip(1); o.t = 'What was wrong?'; o.links = [['deckundo', 'Undo']];   /* r142 */ o.acts = (d.opts || []).map((v, i) => ['deckans="' + i + '"', esc(v.ask)]).concat([['decknone', 'Skip', 0, null, 'skip']]); return o; }
     if (d.mode === 'three') { o.card = strip(1); o.t = 'You said No 3 times. These choices are wrong for you.'; o.links = [['deckundo', 'Undo']]; o.acts = [['deck="stop"', 'Stop here']].concat(SD.rest(st) ? [['deck="rest"', 'Show the rest', 1]] : []); return o; }
     const endU = /* r158 */ !!(st.pending || (st.last && st.last.undo)) ? [['deckundo', 'Undo']] : [];
-    if (d.mode === 'end' && d.demo) { const k = st.kept.length, rp = demoFound(d); o.card = strip(1); o.card.goal = 0; o.links = endU; o.t = 'You said Yes to ' + (k ? k + (k === 1 ? ' kind.' : ' kinds.') : 'none.');
-      if (rp) { o.s = 'A Claude chat can search shops for ' + (k === 1 ? 'it' : 'them') + '. For this example, it searched on ' + dayShort(DEMOSHOP.at) + '.'; o.acts = [['deck="found"', BAGB + 'Show what it found', 1]]; }
-      else { o.s = (k ? 'A Claude chat can then search shops for ' + (k === 1 ? 'it' : 'them') + '. ' : '') + 'This was an example. Nothing was sent.'; o.acts = [['hub="clothes"', 'Add my clothes', 1]]; o.links = endU.concat([['decknew', 'Shop for something else']]); }
-      return o; }
     if (d.mode === 'end') { const k = st.kept.length, left = SD.rest(st), offs = Object.keys(st.off).map(x => st.off[x]);
       o.card = strip(1); o.card.goal = 0;   /* r158: the button under the title carries the shop mark */
       o.t = k ? 'You said Yes to ' + k + (k === 1 ? ' kind.' : ' kinds.') : 'You said Yes to none.'; o.s = k ? (mine ? 'Saved in your clothes as “Not bought yet”. Nothing was bought.' : 'With your own profile, Claude finds these in shops.') : '';
-      o.acts = (left ? [['deck="more"', Math.min(3, left) + ' more', k ? 0 : 1]] : []).concat(k && mine ? [['deck="shop"', BAGB + 'Find them with Claude', 1]] : k ? [['hub', hasMine() || state.me.taste ? 'My profile' : 'Create my profile', 1]] : []); o.links = endU.concat([['decknew', 'Shop for something else']]); if (k) o.pics = keptSig(d); return o; }
+      o.acts = (left ? [['deck="more"', Math.min(3, left) + ' more', k ? 0 : 1]] : []).concat(k && mine ? [['deck="shop"', BAGB + 'Find them in shops', 1]] : k ? [['hub', hasMine() || state.me.taste ? 'My profile' : 'Create my profile', 1]] : []); o.links = endU.concat([['decknew', 'Shop for something else']]); if (k) o.pics = keptSig(d); return o; }
     const bare = !!(d.msg && d.msg.bare), cap = t => t.charAt(0).toUpperCase() + t.slice(1);
     /* r83: the card. Its title is the kind; its colour is a small label with a swatch. The facts are rows: why this kind (not when the
        sentence only says the colour near the face, or only names the thing), the colour near the face (not two times), the outfits it makes. */
@@ -2282,7 +2184,7 @@
   function shopSort() { const sh = state.me.shop; return sh && window.SD ? window.SD.SORTS.find(x => x.id === sh.sort) || null : null; }
   function shopCards() { const sh = state.me.shop, so = shopSort(); return so ? sh.kinds.map(k => window.SD.cardOf(so, k.kit, k.n, k.hex, meCtx())).filter(Boolean) : []; }
   function shopMsg() { const sh = state.me.shop, so = shopSort(), me = state.me, m = me.m; return window.SD.message(so, shopCards(), { title: ART.title, id: ART.id, uid: cap.uid || '', m: m ? { height: m.height, chest: m.bust, waist: m.waist, hips: m.hip, shoulders: m.shoulders } : null, max: sh.max || null, cur: sh.cur, offs: Object.keys(me.learn || {}).map(k => me.learn[k]), own: me.pieces.filter(p => p.status !== 'consider' && slotW(p) === so.slot && (so.id !== 'sweater' || p.cut === 'knit')).map(p => p.name), today: S.today() }); }
-  /* the end of a round, "Find them with Claude": the kinds of the message are the kept kinds */
+  /* the end of a round, "Find them in shops": the kinds of the message are the kept kinds */
   function shopStart(d) { if (!isMe() || !d.st.kept.length) return; const old = state.me.shop; state.me.shop = { sort: d.sort.id, kinds: d.st.kept.slice(0, 5).map(c => ({ kit: c.kit, n: c.colour, hex: c.hex })), max: old ? old.max : 0, cur: old ? old.cur : curGuess(), at: S.today(), sent: false, found: null, foundAt: '', done: [] }; persist(true); shopSheet(); const b = $('shopopen'); if (b) b.focus(); }
   /* the sheet: the whole message, readable, before it leaves the page */
   function shopSheet(note) {
@@ -2314,7 +2216,7 @@
   const cap1w = t => t.charAt(0).toUpperCase() + t.slice(1);
   /* an answer with products, from the inbox or from a paste. Returns '' or what is wrong, in words. */
   function shopTake(raw) {
-    const sh = state.me.shop, so = shopSort(), SD = window.SD; if (!sh || !so) return 'The page did not ask a chat for products. First ask what to buy, keep some kinds, and press “Find them with Claude”.';
+    const sh = state.me.shop, so = shopSort(), SD = window.SD; if (!sh || !so) return 'The page did not ask a chat for products. First ask what to buy, keep some kinds, and press “Find them in shops”.';
     const rp = SD.readProducts(raw, so, shopCards(), meCtx(), { today: S.today(), cur: sh.cur, max: sh.max || 0 }); if (!rp.ok) return 'The page cannot read this text. In the chat, press “Copy” on the answer with the products. Then paste it here.';
     sh.found = cleanShop(Object.assign({}, sh, { found: raw })).found; sh.foundAt = S.today(); sh.sent = true; sh.done = []; persist(true);
     const d = shopDeck(); if (!d) return 'The page cannot show these products.'; shopShow(d, rp);
@@ -2649,11 +2551,6 @@
     if (a === 2) { const FQ = 'What are your measurements?';
       if (subOf(2) !== 'advice') return p.me && !p.own ? { k: who, t: FQ, s: '', card: { chips: true, sfirst: true, lab: 'Your measurements', rows: [{ ic: 'info', t: 'Example measurements, not yours', ts: 'Example numbers, not yours' }] } } : { k: who, t: FQ, vals: S.FIELDS.map(f => [f.id, VSHORT[f.id] || f.name, valParts(p.m[f.id])]), dup: true };
       const n = tailorNow(), t = tipParts(n[state.pin] ? n[state.pin].t : ''); return { k: who, t: 'Which clothes fit this shape?', tip: [Math.min(state.pin, Math.max(0, n.length - 1)), n.length, t[0]], dup: true }; }
-    if (demo && demo.phase === 'type' && !demo.fast && !p.me) return { k: '', title: true, t: 'Ask what to wear', s: 'An example. This person and this day are invented.' };
-    if (demo && demo.phase === 'play' && !p.me && state.asking) { const fx = state.wall && state.wall.key === p.key ? state.wall.shown.slice() : [];
-      /* r131: a computer: the question and its answers stay; what Claude looks at comes in under them */
-      if (demo.fast && !isPhone() && state.who === EX0) return { k: '', t: 'Where are you going?', s: '', facts: fx.slice(-1), asks: askChips(), asksTop: true, asksOn: DEMO.want };   /* one line under the list: the thing Claude looks at now */
-      return { k: '', q: DEMO.want, qx: 'example', t: demo.fast && demoSeen ? 'Claude picks an outfit.' : 'Claude looks at 4 things.', one: !!(demo.fast && demoSeen), s: '', facts: fx, asks: demo.fast && isPhone() ? askChips() : null, asksOn: DEMO.want }; }
     if (state.asking && state.askLive && !state.deckAsk && !state.askMore && !demo && a === 3 && !state.draft) return { k: who, q: state.askWant, t: 'Claude is choosing your outfit.', s: state.askSlow ? 'This takes longer than usual.' : isPhone() ? 'Claude is choosing your outfit.' : '', facts: state.wall && state.wall.key === p.key ? state.wall.shown.slice() : [] };
     if (state.cityAsk && p.me && !state.draft) return { k: who, q: state.cityAsk.want, t: 'Which city?', s: 'Used for the weather.', acts: [['cityskip', 'Cancel']] };
     if (shopAsk()) return { k: who, t: tintNow() ? 'What do you want to buy in ' + tintName(tintNow()) + '?' : 'What do you want to buy?', s: '', card: { chips: true, sfirst: true, how: true, lab: 'What happens', rows: [{ num: 1, t: 'See kinds on the figure', ts: 'See kinds' }, { num: 2, t: 'Say Yes to the ones you like', ts: 'Say Yes' }, { num: 3, t: p.me ? 'Claude (AI) finds them in shops' : 'With your profile, Claude (AI) finds them in shops', ts: 'Claude finds them' }] }, egs: true };
@@ -2661,7 +2558,7 @@
     if (!pc) return state.draft ? { k: state.draft.edit ? 'Change item' : 'New item', t: multiGood(state.draft).length > 1 ? multiGood(state.draft).length + ' items' : draftPiece().name, s: state.draft.edit ? 'The figure shows the item with your changes.' : multiGood(state.draft).length > 1 ? 'The figure shows the items as you describe them.' : 'The figure shows the item as you describe it.' } : { k: who, t: 'No clothes yet.', s: 'Add two or three things you own.' };
     const lk = lookNow(); if (lk) { const dk = deckOf(lk); if (dk) return deckCover(dk, who); const pn = lk.plan, wait = pn && state.asking && !!state.askLive, kept = pn && keptIs(lk), later = kept && laterIs(lk) ? keptWord(lk) : '', o = { k: who + ' · ' + (lk.claude ? 'outfit from Claude' : lk.photos ? 'outfit from my photos' : lk.typed ? 'outfit from my words' : lk.styleName + ' outfit'), t: nameNow(lk), s: pn ? (wait ? (demo ? 'An example with a stored answer. Nothing is sent.' : (state.askSlow ? 'This takes longer than usual.' : state.askMore ? 'Claude is choosing another outfit.' : 'Claude is choosing your outfit.')) : kept ? (later ? 'Kept for ' + later + '.' : 'Kept for today, ' + dayLong() + '.') : pn.say || '') : lk.claude ? lk.why[0] || '' : lk.rule ? lastSent(lk.why[0]) : faceLine(lk) };
       /* r77: Style me opens on the question. An outfit of the style list is not an answer: the wall asks, and one press on an answer dresses the figure. */
-      if (!pn && (!demo || (demo.fast && demo.phase === 'type')) && !state.asking && !state.draft && styleNow() !== 'claude' && subOf(3) === 'style') { o.t = 'Where are you going?'; o.s = ''; o.asks = askChips(); o.ask0 = true; o.asksOn = demo ? DEMO.want : null; return o; }
+      if (!pn && !state.asking && !state.draft && styleNow() !== 'claude' && subOf(3) === 'style') { o.t = 'Where are you going?'; o.s = ''; o.asks = askChips(); o.ask0 = true; o.asksOn = null; return o; }
       /* a phone shows one outfit at a time under the figure: a button goes to the next outfit of the list */
       if (!pn && isPhone() && !demo && looksNow().filter(x => !x.deck).length > 1) o.acts = [['looknext', 'Next outfit']];
       /* a request: the person's words, the answer in one sentence, and what to do next */
@@ -2685,11 +2582,11 @@
             /* a change (Warmer, a typed change): the name of the outfit stays the title; the change is a chip */ if (vm) o.vm = vm; }
           o.acts = wait || (demo && demo.rev != null) ? [] : kept ? [['planundo', 'Undo “Wear this”']] : (fl && fl[1] ? [['askagain', fl[1]]] : pn.demo && window.SD ? [] /* r131: no "Next example" button; the shopping example starts at the tile "Sweater" of Shop for me */ : planMates(lk).length > 1 || moreCan(lk) ? [['planother', 'Another outfit', 0]] : []).concat(canVary(lk) && !pn.demo ? [['planstep="' + dir + '"', dir > 0 ? 'Warmer' : 'Cooler']] : [],   /* the example of a first visit has one way on. Without the buying round: the box */ pn.demo ? (window.SD ? [] : [['askown', 'Ask my own question', 1]]) : pn.auto && !(p.pieces || []).length ? [['dayadd', 'Add my clothes', 1]] : p.me ? [['planwear', 'Wear this', 1]] : []);   /* r113 */
  } }
-      { const st0 = pn && pn.demo && !p.me && state.who === EX0 && DEMOS.some(d => d.want === pn.want), st = st0 && isPhone(), desk = st0 && !st && !!o.chips; if (st) { o.asks = askChips(); o.asksOn = demo && demo.fast ? DEMO.want : pn.want; }
+      { const st0 = pn && !p.me && ASKS.some(d => d[0] === pn.want), st = st0 && isPhone(), desk = st0 && !st && !!o.chips; if (st) { o.asks = askChips(); o.asksOn = pn.want; }
         /* after a change (Warmer, a typed change) the page says what changed, with Undo: under the buttons on a computer, in the first row on a phone, so that the buttons do not move */
         if (pn && o.chips) { const ask = !st && !(demo && demo.rev != null), un = !!o.undo && ask, vm = o.vm, fit = vm && /for this weather\.$/.test(vm.note || '') ? (/too warm/.test(vm.note) ? 'warm' : 'light') : '', say = vm ? [vm.pick ? '' : vm.say, fit ? '' : vm.note].filter(Boolean).join(' ') : ''; o.card = { chips: true, sfirst: !say, lab: 'What this outfit is for', rows: planChips(lk, { pin: !st, ask: ask && !desk && o.chips !== 'kept', page: o.chips === 'page', lead: o.lead, kind: o.chips, warn: fit }) }; if (say) o.s = say; o.links = []; o.tun = !!o.undo && !(demo && demo.rev != null); o.undo = false;
           /* r131: a computer, example person 1: the question and its four answers stay beside the figure, the pressed one marked. The card names the outfit. */
-          if (desk) { o.t = 'Where are you going?'; o.q = ''; o.qx = ''; o.asks = askChips(); o.asksTop = true; o.asksOn = demo && demo.fast ? DEMO.want : pn.want; o.acts = []; /* the pressed answer says the place: its chip is not shown when it stands alone (the weather chip is a warning) */ if (o.card.rows[0] && o.card.rows[0].ic === 'pin') o.card.rows.shift(); /* short chips under the list: "Chicago · 50–64 °F", "4 of 5 owned", "Blends with skin" */ o.card.rows.forEach(r => { if (/^(sun|rain|wind)$/.test(r.ic) && r.tx) r.ts = r.tx; delete r.tx; }); if (o.tun) { o.tun = false; o.card.rows.push({ ic: 'undo', t: 'Undo', go: 'varyundo', end: 'none', lab: 'Undo the last change' }); } }
+          if (desk) { o.t = 'Where are you going?'; o.q = ''; o.qx = ''; o.asks = askChips(); o.asksTop = true; o.asksOn = pn.want; o.acts = []; /* the pressed answer says the place: its chip is not shown when it stands alone (the weather chip is a warning) */ if (o.card.rows[0] && o.card.rows[0].ic === 'pin') o.card.rows.shift(); /* short chips under the list: "Chicago · 50–64 °F", "4 of 5 owned", "Blends with skin" */ o.card.rows.forEach(r => { if (/^(sun|rain|wind)$/.test(r.ic) && r.tx) r.ts = r.tx; delete r.tx; }); if (o.tun) { o.tun = false; o.card.rows.push({ ic: 'undo', t: 'Undo', go: 'varyundo', end: 'none', lab: 'Undo the last change' }); } }
           /* r161: Claude's sentence stands beside the name of the outfit (the example answers on a phone keep it in the panel: their first row holds the four answers) */
           if (!st && pn.say && !pn.auto && (pn.by === 'claude' || pn.demo) && !(desk && window.innerHeight < 700) /* a low window has no room for it under the four answers: there it stays in the panel */) o.say = { t: pn.say, on: sayHolds(lk), id: lk.id }; }
         else if (pn && !st && !wait && !kept && !pickNow(lk) && !(demo && demo.rev != null) && !(o.links && o.links.length)) o.links = (o.undo ? [['varyundo', 'Undo']] : []).concat([['asknew', 'Somewhere else']]); }
@@ -2891,7 +2788,7 @@
       '<hr><button role="menuitem" data-who="me"><span class="sw' + (me.skin ? '' : ' none') + '" style="' + (me.skin ? 'background:' + me.skin.hex : '') + '"></span><span class="t">My profile<span class="m">' + ([me.pieces.length ? me.pieces.length + (me.pieces.length === 1 ? ' item' : ' items') : '', me.m ? 'measurements' : '', me.skin ? 'skin colour' : '', me.taste ? 'style' : ''].filter(Boolean).join(' · ') || 'Nothing added yet') + '</span></span><span class="on">' + (isMe() ? '✓' : '') + '</span></button>' +
       ((has || me.taste) && isMe() ? '<button role="menuitem" data-hub' + (isPhone() ? ' data-hubmiss' : '') + '><span></span><span class="t">' + (isPhone() ? hubNow().t : 'Edit my profile') + '</span><span></span></button>' : '') +
       (has || me.updated || sentLog.length ? '<hr><button role="menuitem" data-know><span></span><span class="t">What the page knows about me</span><span></span></button><button role="menuitem" data-sentlog><span></span><span class="t">What was sent to Claude</span><span></span></button><button role="menuitem" data-wipe><span></span><span class="t">Delete everything</span><span></span></button>' : '') +
-      '<hr><button role="menuitem" data-backup><span></span><span class="t">Backup and sync<span class="m">A file, or several devices</span></span><span></span></button><button role="menuitem" data-ai><span></span><span class="t">AI settings<span class="m">' + (window.GoFigureAI && window.GoFigureAI.name ? 'Connected: ' + window.GoFigureAI.name : 'Claude, ChatGPT, Gemini and others') + '</span></span><span></span></button>' +
+      '<hr><button role="menuitem" data-backup><span></span><span class="t">Backup and sync<span class="m">A file, or several devices</span></span><span></span></button><button role="menuitem" data-ai><span></span><span class="t">AI settings<span class="m">' + (window.GoFigureAI && window.GoFigureAI.name ? 'Connected: ' + window.GoFigureAI.name : 'ChatGPT, OpenRouter, Gemini and others') + '</span></span><span></span></button>' +
       /* r72: on a phone the top bar holds the button of the profile, and "About" is here */
       (isPhone() ? '<hr><button role="menuitem" data-about><span></span><span class="t">About Wearabouts</span><span></span></button>' : '');
     document.body.appendChild(m); const f = m.querySelector('button'); if (f) f.focus();
@@ -2946,15 +2843,14 @@
   const sheetHead = title => '<div class="shead"><h2>' + title + '</h2><button class="btn sm" id="closesheet" aria-label="Close">' + XIC + '</button></div>';
   function about() {
     const s = $('sheet'); s.hidden = false; s.dataset.kind = 'about'; s.innerHTML = '<div class="panel" role="dialog" aria-modal="true" aria-label="About ' + NAME + '">' + sheetHead('About ' + NAME) +
-      '<p>' + NAME + ' is a figure with your measurements and your skin colour. It wears your clothes, so you see what looks good before you get dressed or spend money.</p><p><button class="btn sm" data-demo>Show the example</button></p>' +
+      '<p>' + NAME + ' is a figure with your measurements and your skin colour. It wears your clothes, so you see what looks good before you get dressed or spend money.</p>' +
       '<details class="fold"><summary>Closet</summary><p>' + SK.KITS.length + ' garments and ' + SK.STYLES.length + ' styles. The page chooses the colours of each outfit for the person. Typed clothes are read on this page, and nothing is sent. Your own clothes show as cut-outs of your photos. A small program on your device reads the type of an item from its outline. On 370 test photos it was right for about 8 in 10, so check it.</p></details>' +
       '<details class="fold"><summary>Fit</summary><p>Fit advice uses the five measurements and nothing else. It describes shapes of clothes. It never judges a body. Estimates from height and weight, and from a photo, use numbers fitted on the BodyM data of Amazon (2,018 measured people, CC BY-NC 4.0). For 1 person in 2 they are within 3 cm. The page does not keep your weight.</p></details>' +
       '<details class="fold"><summary>Colour</summary><p>The 159 colours and the colour pairs come from <i>A Dictionary of Colour Combinations</i> by Sanzo Wada (1933). The page calls a colour good near a face when it is clearly different from the skin, clearly lighter or darker, and not too strong. The colour itself counts a little, after Michel-Eugène Chevreul (1839): a colour makes the colour next to it look more like its opposite, so a blue top can make skin look more yellow. “More yellow” and “more blue” are what stylists call warm and cool. The result is a guide. You decide. The skin colours to choose from are the ten steps of the Monk Skin Tone Scale, by Ellis Monk with Google (CC BY 4.0).</p></details>' +
       '<details class="fold"><summary>The picture</summary><p>Your browser builds the figure from five measurements and lights it with one white lamp. In Fit and Closet you can drag the figure to turn it. Each wall colour was measured in a work at The Met: ' + Object.keys(ROLLS).filter((k, i, a) => a.findIndex(x => ROLLS[x].met === ROLLS[k].met) === i).map(k => '<a class="link" href="https://www.metmuseum.org/art/collection/search/' + ROLLS[k].met + '" target="_blank" rel="noopener">' + ROLLS[k].who + '</a>').join('; ') + '.</p></details>' +
       '<details class="fold"><summary>Photos in “Woman 1”</summary><p>The clothes of “Woman 1” are photos from clothing-dataset and clothing-dataset-small (Alexey Grigorev and others), which are in the public domain (CC0 1.0). Each garment was cut out of its photo before. The other examples have drawings only.</p></details>' +
-      (DEMOSHOP ? '<details class="fold"><summary>Products in the buying example</summary><p>Claude read the names, prices and sizes on the pages of the shops on ' + dayShort(DEMOSHOP.at) + ' ' + DEMOSHOP.at.slice(0, 4) + '. Prices and stock change. The page has no agreement with these shops and gets no money from them. No picture of a shop is in the page.</p></details>' : '') +
       '<details class="fold"><summary>AI</summary><p>The page asks the AI that you connect in “AI settings”, with your own key, straight from this browser, or through a server that somebody invited you to. Claude writes only when you press a button, and the page lists what was sent. A photo goes to Claude only when you add clothes or liked pictures from photos, when you press “Ask Claude to place the marks”, or when you add photos to a chat yourself. “On me” sends your photo and the pictures of the clothes to an image AI when you press the button. To find products in shops, you send a message to a Claude chat. You read the whole message first. It holds your measurements and no photo.</p></details>' +
-      (cap.apps ? '<details class="fold"><summary>Connected apps</summary><p>This page can search your Gmail for orders of clothes and your Google Drive for pictures. It searches only when you press a button, and you tick what it may read. The text of ticked e-mails goes to Claude one time. The page does not save e-mails or lists of files.</p></details>' : '') + '<details class="fold"><summary>Your data</summary><p>Your profile, your clothes and your face on the figure are saved in this browser. There is no account, no advertising and no tracking. For the forecast, the name of the city goes to Open-Meteo. Sync is off until you turn it on. The menu at the top right shows what the page knows about you and what it sent to Claude. You can delete everything there. <a class="link" href="privacy.html">Privacy</a></p></details><details class="fold"><summary>Credits and problems</summary><p>Wearabouts is built on “Go Figure”, a Claude artifact by another author, who keeps their rights to it. <a class="link" href="NOTICE.txt">All notices</a>. Something does not work? <a class="link" href="https://github.com/vskrch/vskrch.github.io/issues" target="_blank" rel="noopener">Report a problem</a>.</p></details></div>'; $('closesheet').focus();
+      (cap.apps ? '<details class="fold"><summary>Connected apps</summary><p>This page can search your Gmail for orders of clothes and your Google Drive for pictures. It searches only when you press a button, and you tick what it may read. The text of ticked e-mails goes to Claude one time. The page does not save e-mails or lists of files.</p></details>' : '') + '<details class="fold"><summary>Your data</summary><p>Your profile, your clothes and your face on the figure are saved in this browser. There is no account, no advertising and no tracking. For the forecast, the name of the city goes to Open-Meteo. Sync is off until you turn it on. The menu at the top right shows what the page knows about you and what it sent to Claude. You can delete everything there. <a class="link" href="privacy.html">Privacy</a></p></details><details class="fold"><summary>Credits and problems</summary><p>Wearabouts is built on “Go Figure”, a published page by another author, who keeps the rights to it. The features added in Wearabouts are open source under the MIT licence. <a class="link" href="NOTICE.txt">All notices</a>. Something does not work? <a class="link" href="https://github.com/vskrch/vskrch.github.io/issues" target="_blank" rel="noopener">Report a problem</a>.</p></details></div>'; $('closesheet').focus();
   }
   /* ---- what the page knows, what was sent, and deleting it all (lab/flow/SPEC.md S21) ---- */
   /* r139: the second press of "Delete" was not made: the button says "Delete" again */
@@ -3503,9 +3399,6 @@
       const carry = fn => { const l0 = lookNow(), k0 = prof().key, m = l0 && !l0.plan && !l0.deck ? mixOf(l0) : null, items = l0 ? l0.items : null; fn(); if (m) { const l2 = looksNow().find(x => x.id === l0.id && !x.plan && !x.deck); if (l2 && l2 !== l0) { l2.items = items; m.lk = l2; state.mix = state.mix || {}; state.mix[k0 + '|' + l0.id] = m; } } persist(true); applyStage(); renderPlate(false); renderMarks(false); };
       if (np) { carry(() => { state.me.pieces.push(np); }); slip('Saved in My clothes as “Not bought yet”.', () => carry(() => { state.me.pieces = state.me.pieces.filter(x => x.id !== np.id); })); } return; }
     if ((el = c('[data-shopfor]'))) { const t = el.dataset.shopfor; if (state.asking) return; setSub('shop'); return askLook(t, true); }
-    if ((el = c('[data-eg]')) && el.classList.contains('ask1') && !prof().me && state.who === EX0 && !state.asking) { const di = DEMOS.findIndex(d => d.want === el.dataset.eg); if (di >= 0) { const k = prof().key, lk = (state.clooks[k] || []).find(l => l.plan && l.plan.demo && l.plan.want === DEMOS[di].want);
-      if (!lk) return replayDemo(di, true); DEMO = DEMOS[di]; if (state.look[k] === lk.id && state.style[k] === 'claude' && !state.draft) return; state.sub[3] = 'style'; state.style[k] = 'claude'; state.look[k] = lk.id; state.draft = null; state.askmsg = ''; wearChange(); syncWall(); return renderCover(false); } }
-    if ((el = c('.shelfi[data-eg]')) && el.dataset.eg === SHELF[0][0] && DEMOSHOP && window.SD && !prof().me && state.who === EX0 && !tintNow() && !state.asking) return demoBuy();   /* r131 */
     if ((el = c('[data-eg]'))) { const f = $('lookwant'); if (f) f.value = el.dataset.eg;
       /* r75: a picture of the shelf: the round starts with exactly this thing. The note lasts for this call only. */
       state.first = el.dataset.kit ? { kit: el.dataset.kit, hex: el.dataset.hex || '', n: el.dataset.cn || '' } : null; const r = askLook(el.dataset.eg, el.dataset.chg == null); state.first = null; return r; }
@@ -3515,9 +3408,6 @@
     if (c('[data-quo]')) { const lk = lookNow(), f = $('lookwant'), dkq = lk ? deckOf(lk) : null, wq = dkq ? dkq.want : lk && lk.plan ? lk.plan.want : '';   /* r152 */ if (f && wq && !state.asking) { f.value = state.lookwant = wq || ''; const ad = $('askdock'); if (ad) ad.classList.toggle('has', !!f.value); f.focus(); } return; }
     if (c('[data-askagain]')) return askAgain();
     if (c('[data-askown]')) return askOwn();
-    if (c('[data-demobuy]')) return demoBuy();
-    if (c('[data-demowear]')) return demoWear();
-    if (c('[data-demo]')) return replayDemo();
     if (c('[data-planwear]')) return wearToday(false);
     if (c('[data-planundo]')) return wearToday(true);
     if ((el = c('[data-yest]'))) return yestSay(el.dataset.yest); if (c('[data-yestundo]')) return yestSay('');
@@ -3810,7 +3700,7 @@
   let litAsked = false;
   /* A start of the 3D figure that did not finish is remembered on this device (the browser closed the page, the start failed, or the person left after a long wait):
      the next visit opens without the 3D figure and offers a button that draws it. A person who leaves in the first 20 s says nothing about the device. */
-  const LS_GL = LS + '-gl'; let glT0 = 0, glOn = false, glWhy = '', glBack = 0, glLater = false, lostEarly = false, lostWired = false, demoRan = false;
+  const LS_GL = LS + '-gl'; let glT0 = 0, glOn = false, glWhy = '', glBack = 0, glLater = false, lostEarly = false, lostWired = false;
   function glWas() { try { return localStorage.getItem(LS_GL) === '1'; } catch (e) { return false; } }
   function glBegin() { glT0 = performance.now(); glOn = true; try { localStorage.setItem(LS_GL, '1'); } catch (e) {} }
   function glEnd() { glOn = false; try { localStorage.removeItem(LS_GL); } catch (e) {} }
@@ -3860,8 +3750,7 @@
     stage = null; if (old.stop) old.stop(); document.body.classList.add('no-gl'); document.body.classList.remove('cold', 'regl'); applyStage(); renderCover(false); if (booted) { renderPlate(true); renderMarks(true); } else lightsOn();
   }
   function lightsOn() {
-    if (booted) return; booted = true; document.body.classList.remove('booting'); if (stage && glOn) glEnd(); if (demo && !demoRan) { demoRan = true; setTimeout(playDemo, demo.skipped || reduced() ? 0 : 1700); }
-    if (!stage || reduced() || q.get('still')) { coldOff(); renderPlate(true); renderMarks(true); if (stage) stage.setLook({ exposure: 1 }); return; }
+    if (booted) return; booted = true; document.body.classList.remove('booting'); if (stage && glOn) glEnd(); if (!stage || reduced() || q.get('still')) { coldOff(); renderPlate(true); renderMarks(true); if (stage) stage.setLook({ exposure: 1 }); return; }
     /* the text is on the page already: the lit room comes in under it, with no flicker of the lamp over the words */
     if (early) { stage.setLook({ exposure: 1 }); renderMarks(true); drawWall(300, 1000); requestAnimationFrame(() => requestAnimationFrame(coldOff)); return; }
     /* the lamp strikes, the name rises on the wall, then the cover line is set */
@@ -3876,10 +3765,9 @@
     if (q.get('act')) state.act = cl(+q.get('act'), 0, 3); if (q.get('intro') === '0') state.intro = false; if (q.get('who')) state.who = q.get('who') === 'me' ? 'me' : cl(+q.get('who'), 0, S.EX.length - 1);
     else if (state.who === 'me' && !hasMine() && !state.me.taste) state.who = EX0;   /* r110: a visit that was last on a profile with nothing in it opens on the example */
     /* a first visit opens on the example: one request and its answer. A later visit with no own data shows the finished example at once */
-    { let seen = false; try { seen = localStorage.getItem(LS_DEMO) === '1'; } catch (e) {} const plain = !q.get('act') && !q.get('who') && q.get('intro') !== '0' && q.get('example') !== '0';
+    { const plain = !q.get('act') && !q.get('who') && q.get('intro') !== '0' && q.get('example') !== '0';
       /* r67: a first visit opens on the clothes of the example with photos of real garments. The example that plays by itself starts from About. An address with parameters (the tests) plays it as before. */
-      const play = q.get('example') === '1' || (!BARE && q.get('part') !== '1');
-      if (plain && state.intro) { state.who = EX0; state.act = 3; if (play) demo = { phase: 'type', skipped: false, rev: reduced() ? null : 0 }; } else if (play && plain && seen && !hasMine() && state.who === EX0 && state.act === 3) demo = { phase: 'type', skipped: true };
+      if (plain && state.intro) { state.who = EX0; state.act = 3; }
       /* a visit that was last on Skin opens on Colour */
       if (ORDER.indexOf(state.act) < 0 && BARE) state.act = 1;
       /* My clothes is the first part of Closet. A visit opens there, with one item on the figure, unless an outfit was kept or made for today (below).
@@ -3934,7 +3822,7 @@
     takeProfile: (p, pics, show, mine) => { applySaved(p); wiped = false; Object.keys(cuts).forEach(k => delete cuts[k]); Object.assign(cuts, pics); saveCuts(); if (show) { state.sel.me = null; delete state.look.me; state.confirmRm = null; } if (mine) persist(true); else saveLocal(); if (show) redraw(); } };
   { const hot = window.claude && window.claude.hot; let begun = false; const fresh = JSON.stringify(state);
     const once = d => { if (begun) return; begun = true; try { start(d); } catch (e) { if (safe) throw e; safe = safeWhy(e);
-      const f = JSON.parse(fresh); Object.keys(state).forEach(k => { delete state[k]; }); Object.assign(state, f); state.who = EX0; state.act = 3; state.intro = false; demo = null; early = false; lastScene = ''; start(null); } };
+      const f = JSON.parse(fresh); Object.keys(state).forEach(k => { delete state[k]; }); Object.assign(state, f); state.who = EX0; state.act = 3; state.intro = false; early = false; lastScene = ''; start(null); } };
     if (hot && hot.ready) { try { hot.ready(once); } catch (e) {} setTimeout(() => once(hot.data || {}), 1500); } else once((hot && hot.data) || {}); loadCuts(); }
 })();
 

@@ -1,4 +1,4 @@
-/* AI settings for Wearabouts: Claude, ChatGPT (OpenAI), Gemini, OpenRouter, or any OpenAI-compatible server.
+/* AI settings for Wearabouts: ChatGPT with a plan or a key, OpenRouter with one sign-in, Gemini, Claude, or any OpenAI-compatible server.
    The page was written for a host that gives it window.claude.use('sample'). This file gives it the same function,
    backed by the provider and key that the person sets. Requests go straight from the browser to that provider. */
 (function () {
@@ -7,17 +7,26 @@
   const KEY = 'styler-booth-ai';
   const trim = (s) => String(s || '').trim();
   const P = {
+    chatgpt: { name: 'ChatGPT', by: 'your ChatGPT plan', url: '', model: 'auto', keys: '' },
+    openrouter: { name: 'OpenRouter', by: 'many models, one sign-in', url: 'https://openrouter.ai/api/v1', model: 'openrouter/auto', keys: 'https://openrouter.ai/settings/keys' },
     anthropic: { name: 'Claude', by: 'Anthropic', url: 'https://api.anthropic.com/v1', model: 'claude-sonnet-5-6', keys: 'https://platform.claude.com/settings/keys' },
-    openai: { name: 'ChatGPT', by: 'OpenAI', url: 'https://api.openai.com/v1', model: 'gpt-6.2-sol', keys: 'https://platform.openai.com/api-keys' },
+    openai: { name: 'ChatGPT', by: 'OpenAI key', url: 'https://api.openai.com/v1', model: 'gpt-6.2-sol', keys: 'https://platform.openai.com/api-keys' },
     gemini: { name: 'Gemini', by: 'Google', url: 'https://generativelanguage.googleapis.com/v1beta', model: 'gemini-3.8-flash', keys: 'https://aistudio.google.com/apikey' },
-    openrouter: { name: 'OpenRouter', by: 'many models', url: 'https://openrouter.ai/api/v1', model: 'openrouter/auto', keys: 'https://openrouter.ai/settings/keys' },
     shared: { name: 'Shared AI', by: 'with an access code', url: '', model: 'server', keys: '' },
     custom: { name: 'Your AI', by: 'OpenAI-compatible, or local', url: 'http://localhost:11434/v1', model: '', keys: '' },
   };
 
+  /* the version on the person's own computer (local/wearabouts.mjs) can use the ChatGPT plan. The public page cannot: OpenAI allows that only to approved sites */
+  const LOCAL = location.protocol === 'http:' && location.hostname === '127.0.0.1';
+  async function plan(path, body, signal) {
+    let r; try { r = await fetch('/chatgpt/' + path, { method: body ? 'POST' : 'GET', signal, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined }); } catch (e) { throw fail(signal && signal.aborted ? 'cancelled' : 'failed', 'Wearabouts on this computer has stopped. Start it again.'); }
+    let d = null; try { d = await r.json(); } catch (e) {} if (r.ok && d) return d; const er = (d && d.error) || {}; throw fail(er.code === 'not_eligible' ? 'not_granted' : er.code || 'failed', er.message || 'Status ' + r.status);
+  }
+
   function load() {
     for (const st of ['sessionStorage', 'localStorage']) {
       try { const c = JSON.parse(window[st].getItem(KEY) || 'null'); if (c && c.provider === 'shared') { const s = window.GFServer && window.GFServer.load(); if (s) return { provider: 'shared', model: 'server', key: s.code, url: s.url, keep: true }; continue; }
+        if (c && c.provider === 'chatgpt') { if (LOCAL) return { provider: 'chatgpt', model: c.model || 'auto', keep: true }; continue; }
         if (c && P[c.provider] && c.model && (c.key || c.provider === 'custom')) return Object.assign({ keep: st === 'localStorage' }, c); } catch (e) {}
     }
     return null;
@@ -54,6 +63,7 @@
     o = o || {};
     const pics = await Promise.all((o.images || []).map(async (b) => ({ type: b.type || 'image/jpeg', data: await b64(b) })));
     let out = '';
+    if (c.provider === 'chatgpt') return (await plan('ask', { text, images: pics, model: c.model === 'auto' ? '' : c.model }, o.signal)).text;
     if (c.provider === 'shared') return (await window.GFServer.call('/v1/ai', { creds: { url: c.url, code: c.key }, signal: o.signal, body: { text, images: pics } })).text;
     if (c.provider === 'anthropic') {
       const r = await http(c, '/messages', { model: c.model, max_tokens: 8192, messages: [{ role: 'user', content: pics.map((p) => ({ type: 'image', source: { type: 'base64', media_type: p.type, data: p.data } })).concat({ type: 'text', text }) }] }, o.signal);
@@ -80,6 +90,7 @@
     try { return JSON.parse(text.slice(a, b + 1)); } catch (e) { throw fail('invalid_json', 'The answer was not JSON.', { text }); }
   }
   async function models(c) {
+    if (c.provider === 'chatgpt') return (await plan('models')).models.map((m) => m.id);
     const r = await http(c, c.provider === 'gemini' ? '/models?pageSize=1000' : c.provider === 'anthropic' ? '/models?limit=1000' : '/models');
     const list = c.provider === 'gemini' ? (r.models || []).filter((m) => (m.supportedGenerationMethods || []).includes('generateContent')).map((m) => m.name.replace(/^models\//, '')) : (r.data || []).map((m) => m.id);
     return list.filter((id) => !/embed|whisper|tts|audio|realtime|moderation|image|transcribe|dall-e|sora/i.test(id)).sort();
@@ -95,17 +106,35 @@
 
   /* The page's words name Claude. With another provider they must name that one: they say where the data goes.
      Links that really open a Claude chat, and texts already sent, stay as they are. */
-  const label = cfg && cfg.provider !== 'anthropic' ? P[cfg.provider].name : '';
-  const SKIP = '#shopopen,#hubopen,[data-gpt],#hubfold,pre,textarea,#shopmsg,#invite,#aibox,script,style', RE = /\bClaude\b(?! (?:chat|account)\b)/g;
+  const label = !cfg ? 'AI' : cfg.provider !== 'anthropic' ? P[cfg.provider].name : '', chat = (s) => s.replace(/\b([Aa]) Claude chat\b/g, '$1n AI chat').replace(/\bClaude chat\b/g, 'AI chat');
+  /* nothing connected: "the AI", and "The AI" at the start of a sentence */
+  const swap = (s) => { s = chat(s); if (!label) return s; if (cfg) return s.replace(RE, label); return s.replace(/\bClaude \(AI\)/g, 'Claude').replace(RE, (m, i) => (/(^|[.!?:“]\s*)$/.test(s.slice(0, i)) && !/: $/.test(s.slice(0, i)) ? 'The AI' : 'the AI')); };
+  const SKIP = '#shopopen,#hubopen,[data-gpt],#hubfold,pre,textarea,#shopmsg,#invite,#aibox,script,style', RE = /\bClaude\b(?! (?:chat|account|or ChatGPT)\b)/g;
   function words(root) {
-    const fix = (n) => { if (n.nodeValue.includes('Claude') && !(n.parentElement && n.parentElement.closest(SKIP))) { const v = n.nodeValue.replace(RE, label); if (v !== n.nodeValue) n.nodeValue = v; } };
+    const fix = (n) => { if (n.nodeValue.includes('Claude') && !(n.parentElement && n.parentElement.closest(SKIP))) { const v = swap(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; } };
     if (root.nodeType === 3) return fix(root);
     if (root.nodeType !== 1 || root.closest(SKIP)) return;
     const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); while (w.nextNode()) fix(w.currentNode);
-    [root, ...root.querySelectorAll('[title*="Claude"],[placeholder*="Claude"],[aria-label*="Claude"]')].forEach((el) => { if (!el.closest(SKIP)) for (const a of ['title', 'placeholder', 'aria-label']) { const v = el.getAttribute(a); if (v && v.includes('Claude')) el.setAttribute(a, v.replace(RE, label)); } });
+    [root, ...root.querySelectorAll('[title*="Claude"],[placeholder*="Claude"],[aria-label*="Claude"]')].forEach((el) => { if (!el.closest(SKIP)) for (const a of ['title', 'placeholder', 'aria-label']) { const v = el.getAttribute(a), t = v && v.includes('Claude') ? swap(v) : v; if (t !== v) el.setAttribute(a, t); } });
   }
-  if (label) {
+  {
     new MutationObserver((l) => l.forEach((m) => (m.type === 'childList' ? m.addedNodes.forEach(words) : words(m.target)))).observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['title', 'placeholder', 'aria-label'] });
+  }
+
+  /* ---- one sign-in at OpenRouter (OAuth with PKCE): the page gets a key of its own, that the person can limit or delete there ---- */
+  const OR = 'styler-booth-or', url64 = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  async function openRouter() {
+    const v = url64(crypto.getRandomValues(new Uint8Array(48))), state = url64(crypto.getRandomValues(new Uint8Array(24))), ch = url64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)));
+    sessionStorage.setItem(OR, JSON.stringify({ v, state })); location.href = 'https://openrouter.ai/auth?' + new URLSearchParams({ callback_url: location.origin + location.pathname, code_challenge: ch, code_challenge_method: 'S256', state, key_label: 'Wearabouts' });
+  }
+  async function back() {
+    const q = new URLSearchParams(location.search), code = q.get('code'), cg = LOCAL && q.get('chatgpt'); let o = null; try { o = JSON.parse(sessionStorage.getItem(OR) || 'null'); } catch (e) {}
+    if (!code && !cg) return; history.replaceState(null, '', location.pathname + location.hash);
+    if (cg) { if (cg === 'yes') { forget(); localStorage.setItem(KEY, JSON.stringify({ provider: 'chatgpt', model: 'auto' })); return location.reload(); }
+      return open({ no: 'Nothing was connected: you did not allow it.', noplan: 'You are signed in, but the use of your ChatGPT plan was not allowed. Press “Continue with ChatGPT” again to allow it.', expired: 'The sign-in took too long. Try again.' }[cg] || 'The sign-in with ChatGPT did not work. Try again.'); }
+    if (!o || q.get('state') !== o.state) return; sessionStorage.removeItem(OR); // not a sign-in that this page started
+    try { const r = await fetch('https://openrouter.ai/api/v1/auth/keys', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, code_verifier: o.v, code_challenge_method: 'S256' }), credentials: 'omit', referrerPolicy: 'no-referrer' }), d = await r.json(); if (!r.ok || !d.key) throw new Error((d.error && d.error.message) || 'Status ' + r.status);
+      save({ provider: 'openrouter', key: d.key, model: P.openrouter.model, keep: true }); location.reload(); } catch (e) { open('The sign-in with OpenRouter did not work: ' + e.message); }
   }
 
   /* ---- the settings box ---- */
@@ -114,16 +143,18 @@
     let d = document.getElementById('aibox');
     if (d) d.remove();
     d = document.createElement('dialog'); d.id = 'aibox'; d.setAttribute('aria-labelledby', 'aih');
-    d.innerHTML = '<style>' + CSS + '</style><h2 id="aih">AI settings</h2><p>Connect your own AI for outfit answers, reading photos and advice. Everything else works without one.</p>' +
-      '<form><label class="lab" for="aiprov">AI</label><select class="field" id="aiprov">' + Object.keys(P).map((k) => '<option value="' + k + '">' + P[k].name + ' (' + P[k].by + ')</option>').join('') + '</select>' +
+    d.innerHTML = '<style>' + CSS + '</style><h2 id="aih">AI settings</h2><p>Connect an AI for outfit answers, reading photos and advice. Everything else works without one.</p>' +
+      '<div class="acts-row">' + (LOCAL ? '<button class="btn solid" type="button" id="aiplan">Continue with ChatGPT</button>' : '') + '<button class="btn' + (LOCAL ? '' : ' solid') + '" type="button" id="aior">Continue with OpenRouter</button></div><p class="m">' + (LOCAL ? 'ChatGPT: uses your Plus or Pro plan, no key and no extra bill. ' : '') + 'OpenRouter: one sign-in for GPT, Gemini, Claude and others. You pay OpenRouter for use, and you set the limit there.' + (LOCAL ? '' : ' To use your ChatGPT Plus or Pro plan, <a href="https://github.com/vskrch/vskrch.github.io/tree/main/local" target="_blank" rel="noopener">run Wearabouts on your computer</a>.') + '</p><details' + (cfg && cfg.provider !== 'chatgpt' || note ? ' open' : '') + '><summary>Use a key or another server</summary>' +
+      '<form><label class="lab" for="aiprov">AI</label><select class="field" id="aiprov">' + Object.keys(P).filter((k) => k !== 'chatgpt').map((k) => '<option value="' + k + '">' + P[k].name + ' (' + P[k].by + ')</option>').join('') + '</select>' +
       '<div id="aiurlrow"><label class="lab" for="aiurl">Address</label><input class="field" id="aiurl" type="url" autocapitalize="off" spellcheck="false"></div>' +
       '<label class="lab" for="aikey">API key</label><input class="field" id="aikey" type="password" autocomplete="off" spellcheck="false"><p class="m" id="aikeys"></p>' +
       '<div id="aimodrow"><label class="lab" for="aimodel">Model</label><input class="field" id="aimodel" list="aimodels" autocapitalize="off" spellcheck="false"><datalist id="aimodels"></datalist></div>' +
       '<label class="ck" for="aikeep"><input type="checkbox" id="aikeep"> <span>Remember the key on this device. Otherwise it is forgotten when the page closes.</span></label>' +
-      '<p id="aisay" role="status"></p><div class="acts-row"><button class="btn solid" id="aisave">Test and save</button><button class="btn" type="button" id="ailist">List models</button>' + (cfg ? '<button class="btn" type="button" id="aioff">Disconnect</button>' : '') + '<button class="btn" type="button" id="aiclose">Close</button></div></form>' +
-      '<p class="m">The key is kept unencrypted in this browser and is sent only to the AI that you choose. Your provider bills you for use: set a spending limit on the key. A ChatGPT or Claude subscription is not an API key.</p>';
+      '<div class="acts-row"><button class="btn solid" id="aisave">Test and save</button><button class="btn" type="button" id="ailist">List models</button>' + '</div></form>' +
+      '<p class="m">The key is kept unencrypted in this browser and is sent only to the AI that you choose. Your provider bills you for use: set a spending limit on the key. A chat subscription is not an API key.</p></details><p id="aisay" role="status"></p>';
+    d.insertAdjacentHTML('beforeend', '<div class="acts-row">' + (cfg ? '<button class="btn" type="button" id="aioff">Disconnect ' + P[cfg.provider].name + '</button>' : '') + '<button class="btn" type="button" id="aiclose">Close</button></div>');
     document.body.appendChild(d);
-    const $ = (i) => d.querySelector('#' + i), say = (t) => { $('aisay').textContent = t || ''; };
+    const $ = (i) => d.querySelector('#' + i), say = (t) => { $('aisay').textContent = t || ''; if (t) $('aisay').scrollIntoView({ block: 'nearest' }); };
     const now = () => ({ provider: $('aiprov').value, key: trim($('aikey').value), model: trim($('aimodel').value), url: trim($('aiurl').value), keep: $('aikeep').checked });
     const show = (c) => {
       const p = P[$('aiprov').value]; const sh = $('aiprov').value === 'shared', sv = window.GFServer.load(); $('aiurlrow').hidden = $('aiprov').value !== 'custom' && !sh; $('aimodrow').hidden = $('ailist').hidden = sh; d.querySelector('label[for=aikey]').textContent = sh ? 'Access code' : 'API key'; d.querySelector('label[for=aikeep]').hidden = sh;
@@ -131,11 +162,14 @@
       $('aikeys').innerHTML = p.keys ? '<a href="' + p.keys + '" target="_blank" rel="noopener">Get a key</a>' : sh ? 'The person who runs the server gives you the address and the code. You need no key of your own.' : 'Leave empty if the server needs none. For Ollama, start it with OLLAMA_ORIGINS=' + location.origin;
       say('');
     };
-    $('aiprov').value = cfg ? cfg.provider : 'openai'; $('aikeep').checked = cfg ? cfg.keep : true; show(cfg); say(note);
+    $('aiprov').value = cfg && cfg.provider !== 'chatgpt' ? cfg.provider : 'openai';
+    if ($('aiplan')) $('aiplan').onclick = () => { location.href = '/chatgpt/login'; };
+    $('aior').onclick = () => { say('Opening OpenRouter…'); openRouter().catch((e) => say(e.message)); };
+    $('aikeep').checked = cfg ? cfg.keep : true; show(cfg); say(note);
     $('aiprov').onchange = () => show(cfg && cfg.provider === $('aiprov').value ? cfg : null);
     $('aiclose').onclick = () => d.close();
     $('ailist').onclick = async () => { say('Asking for the list…'); try { const l = await models(now()); $('aimodels').replaceChildren(...l.map((id) => Object.assign(document.createElement('option'), { value: id }))); $('aimodel').value = ''; $('aimodel').focus(); say(l.length + ' models. Choose one in the Model box.'); } catch (e) { say(e.message); } };
-    if (cfg) $('aioff').onclick = () => { forget(); location.reload(); };
+    if (cfg) $('aioff').onclick = async () => { if (cfg.provider === 'chatgpt') { try { const r = await plan('logout', {}); if (r.note) alert(r.note); } catch (e) {} } forget(); location.reload(); };
     d.querySelector('form').onsubmit = async (ev) => {
       ev.preventDefault(); const c = now();
       if (!c.model) return say('Enter a model, or press “List models”.');
@@ -153,6 +187,7 @@
   /* "Open ChatGPT" carries the same message as the Claude link beside it. This runs before the page notes what was sent. */
   document.addEventListener('click', (ev) => { const a = ev.target.closest && ev.target.closest('[data-gpt]'), from = a && document.getElementById(a.dataset.gpt); if (from) a.href = 'https://chatgpt.com/?q=' + (from.getAttribute('href').split('?q=')[1] || ''); }, true);
   if (cfg) document.addEventListener('DOMContentLoaded', () => { const b = document.getElementById('aibtn'); if (b) b.textContent = 'AI: ' + P[cfg.provider].name; });
+  window.addEventListener('load', back);
   window.GoFigureAI = { open, forget, useServer, name: cfg ? P[cfg.provider].name : '',
     leftServer: () => { if (cfg && cfg.provider === 'shared') { forget(); location.reload(); } },
     api: { cfg: () => cfg, http, complete, parse, model: (p) => P[p].model } }; // for js/tryon.js

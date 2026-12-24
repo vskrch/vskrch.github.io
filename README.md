@@ -58,6 +58,7 @@ because of the network. Tests: `node --test tests/*.test.mjs`.
   without repo activity, so re-enable it or push a commit if the daily run stops.
 - The root site deliberately has no service worker: it must not control `/Piano/` or `/Quintara/`. `/wearabouts/` has its own, scoped to that folder.
 - Wearabouts is plain scripts in `public/wearabouts/js/` (the map is at the top of its `index.html`). `scripts/wearabouts.mjs` scales its style sheet and stamps every file with its hash into the service worker, so an installed copy changes from one whole version to the next and never mixes two.
+- `local/` runs Wearabouts on your own computer, with the AI of your ChatGPT plan. See [local/README.md](local/README.md).
 - `server/` is optional: a Cloudflare Worker that shares one AI key behind access codes and syncs closets. See [server/README.md](server/README.md). It is not part of the Pages build.
 - `public/` is copied to the site root as is (favicon, social preview image, `robots.txt`). `brand/` holds the SVG
   sources for `public/og.png` and `public/apple-touch-icon.png`, rendered with
@@ -65,4 +66,4 @@ because of the network. Tests: `node --test tests/*.test.mjs`.
 
 ## License
 
-The site code is [MIT](LICENSE), except `public/wearabouts/`, see its `NOTICE.txt`. The screenshots in `assets/projects/` show other projects and stay under those projects' own terms.
+The site code is [MIT](LICENSE). In `public/wearabouts/` the MIT licence covers what was added there; the original work it is adapted from belongs to its author. Its [NOTICE](public/wearabouts/NOTICE.txt) says which is which. The screenshots in `assets/projects/` show other projects and stay under those projects' own terms.

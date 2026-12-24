@@ -1,6 +1,6 @@
 /* PWA: the offline copy, and the offer to change to a new version. The scope is this folder only, so the other apps on the site are not touched. */
 (function () {
-  if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
+  if (!('serviceWorker' in navigator) || location.protocol === 'file:' || location.hostname === '127.0.0.1') return; /* the version on the person's own computer needs no offline copy */
   var asked = false;
   function offer(reg) {
     if (!reg.waiting || !navigator.serviceWorker.controller || document.getElementById('newver')) return;

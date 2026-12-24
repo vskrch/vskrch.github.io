@@ -1,7 +1,22 @@
-This folder is not covered by this repository's MIT licence.
-Wearabouts is an adapted copy of a Claude artifact named "Go Figure"; its original author keeps their rights, and the product and garment photos in it stay under their owners' terms.
-Fonts: League Gothic and Libre Franklin, SIL Open Font License 1.1.
-Body estimates from a photo or from weight: numbers fitted on the BodyM dataset of Amazon, CC BY-NC 4.0 (no commercial use).
-Photos of the clothes of "Woman 1": clothing-dataset and clothing-dataset-small, CC0 1.0. Skin colours: Monk Skin Tone Scale, CC BY 4.0.
-Added here: the name, the web app manifest, service worker, icons, head tags, AI settings (ai.js), the men's figure, clothes and examples, the 360 degree view the live forecast, bulk import, backup and sync, the face on the figure, and the try-on picture.
-Body shapes: straight-line fits to ANSUR II (US Army, 2012, public domain). Forecast: Open-Meteo (CC BY 4.0).
+Wearabouts - credits and licences
+
+1. ORIGINAL WORK
+Wearabouts is adapted from "Go Figure", a published page by another author. The original design, renderer, garment library, outfit rules and texts are
+that author's work, and that author keeps the rights to them. The MIT licence below does not cover them.
+
+2. ADDED IN WEARABOUTS: MIT LICENCE
+Copyright (c) 2026 vskrch. The full text is in LICENSE.txt beside this file. It covers:
+  - these files: js/ai.js, backup.js, bulk.js, face.js, merge.js, pwa.js, server.js, store.js, tryon.js, tryprompt.js; css/extra.css; sw.js; privacy.html;
+    manifest.webmanifest; the icons; and, outside this folder, local/, server/, scripts/wearabouts.mjs and the tests
+  - the additions to the files of the original: the men's figure, its clothes and examples, the view from all sides, the live forecast, the face on the
+    figure, the faster turning, the content policy and the opening screen
+
+3. DATA, PHOTOS AND FONTS
+  - Body estimates from a photo or from weight: numbers fitted on the BodyM dataset of Amazon, CC BY-NC 4.0 (no commercial use)
+  - Men's body shapes: straight-line fits to ANSUR II, US Army 2012, public domain
+  - Photos of the clothes of "Woman 1": clothing-dataset and clothing-dataset-small, Alexey Grigorev and others, CC0 1.0
+  - Colours: A Dictionary of Colour Combinations, Sanzo Wada, 1933. Skin colours: Monk Skin Tone Scale, Ellis Monk with Google, CC BY 4.0
+  - Weather forecast: Open-Meteo, CC BY 4.0
+  - Fonts: League Gothic and Libre Franklin, SIL Open Font License 1.1
+
+ChatGPT, OpenRouter, Gemini and other names belong to their owners. Wearabouts is not made or endorsed by them.
