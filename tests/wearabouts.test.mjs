@@ -55,3 +55,8 @@ test('try-on: a photo passes only with one clear adult in ordinary clothes', () 
 test('try-on: no safety setting of the image services is touched', () => {
   assert.doesNotMatch(JSON.stringify([T.openai('m', 'x', 'a', [], 'tall'), T.gemini('x', 'a', [], 'tall')]), /moderation|safety/i);
 });
+test('merge: diary days and trips from two devices are joined', () => {
+  const e = (id, ...ids) => ({ id, ids }), base = { updated: 1, diary: [e('2027-01-01', 'a')], plans: [{ id: 'tabc', ticks: [] }] };
+  const m = merge(base, { updated: 2, diary: [e('2027-01-01', 'a'), e('2027-01-02', 'b')], plans: [{ id: 'tabc', ticks: ['x'] }] }, { updated: 3, diary: [e('2027-01-03', 'c')], plans: [{ id: 'tabc', ticks: [] }, { id: 'tdef', ticks: [] }] }).me;
+  assert.deepEqual(m.diary.map((x) => x.id), ['2027-01-02', '2027-01-03']); assert.deepEqual(m.plans.map((x) => [x.id, x.ticks.length]), [['tabc', 1], ['tdef', 0]]);
+});

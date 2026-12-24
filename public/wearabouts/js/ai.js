@@ -184,7 +184,7 @@
     d.addEventListener('keydown', (ev) => ev.stopPropagation()); d.addEventListener('close', () => d.remove());
     d.showModal();
   }
-  document.addEventListener('click', (ev) => { const b = ev.target.closest && ev.target.closest('[data-ai]'); if (!b) return; ev.preventDefault(); ev.stopImmediatePropagation(); const m = document.getElementById('whomenu'); if (m) m.remove(); open(); }, true);
+  document.addEventListener('click', (ev) => { const b = ev.target.closest && ev.target.closest('[data-ai]'); if (!b) return; ev.preventDefault(); ev.stopImmediatePropagation(); const m = document.getElementById('whomenu'); if (m) { m.remove(); document.getElementById('whobtn').setAttribute('aria-expanded', 'false'); } open(); }, true);
   /* "Open ChatGPT" carries the same message as the Claude link beside it. This runs before the page notes what was sent. */
   document.addEventListener('click', (ev) => { const a = ev.target.closest && ev.target.closest('[data-gpt]'), from = a && document.getElementById(a.dataset.gpt); if (from) a.href = 'https://chatgpt.com/?q=' + (from.getAttribute('href').split('?q=')[1] || ''); }, true);
   if (cfg) document.addEventListener('DOMContentLoaded', () => { const b = document.getElementById('aibtn'); if (b) b.textContent = 'AI: ' + P[cfg.provider].name; });

@@ -36,6 +36,22 @@ Wearabouts is a free web app that dresses a 3D figure in the clothes you own. It
 - On 370 real test photos, 89 % were cut out cleanly, and the type was right for about 8 in 10. When the app is not sure, it says so. A connected AI can name the items for you.
 - Or describe a piece in words. A closet holds up to 400 items.
 
+- **Find things:** search by name, colour, cloth or kind, and filter by type, in the wash, stored, or not worn for 60 days.
+- **In the wash:** outfits leave the item out until you press **All clean**.
+
+### Trips and weeks
+
+- Type a city, the first day and up to 14 days. You get **one outfit for each day from the clothes you own**, for the real forecast there, and it says what your closet lacks ("No raincoat: take an umbrella").
+- Choose what each day is for: everyday, work, dinner out, outdoors or a formal event. **Another** changes one day and leaves the others.
+- A trip packs few shoes and coats and repeats trousers before tops. A week at home varies more and leaves out what you wore in the last four days.
+- **Packing list** with ticks, basics for the number of days and the weather, and your own lines. Copy it as text.
+- On the day itself, **Style me** shows what you planned.
+
+### Diary
+
+- Press **I wore this** under an outfit, or add it for an earlier day.
+- See how many of your clothes you wear, what you wear most, what you have not worn for 60 days, and, with a price, **what each item costs for each wear**.
+
 ### The figure
 
 - A 3D figure of a woman or a man, drawn in the browser with WebGL 2, that you can drag, turn to front, side and back, or spin by 360°.
@@ -54,6 +70,10 @@ Wearabouts is a free web app that dresses a 3D figure in the clothes you own. It
 ### Shop for me
 
 - Name something you want to buy. The app shows kinds of it on your figure, you say Yes or No, and it writes a message that an AI chat can use to search real shops.
+
+### Share
+
+- **Share** makes a picture of the figure with the names of the clothes, to send or save. It is made on your device.
 
 ### Backup, sync and offline
 
@@ -89,7 +109,7 @@ You can then ask, for example: *"Look at my Wearabouts closet and the weather in
 
 | Tool | What the AI can do |
 | --- | --- |
-| `get_closet` | See your clothes, measurements, skin colour, style and city. No photos |
+| `get_closet` | See your clothes, what is in the wash, when you last wore it, measurements, skin colour, style and city. No photos |
 | `get_forecast` | Get the real forecast for a city, up to 15 days ahead |
 | `save_outfit` | Suggest an outfit from your clothes. It appears in the app with **Undo** |
 | `add_clothes` | Add clothes, for example from an order e-mail. Also with **Undo** |
@@ -128,6 +148,7 @@ Plain HTML, CSS and JavaScript. No framework and no packages in the browser. The
 | `js/board.js`, `bulk.js` | Reading clothes from photos |
 | `js/face.js`, `tryon.js`, `tryprompt.js` | Your face on the figure, the outfit on your photo |
 | `js/ai.js` | All AI services |
+| `js/days.js`, `week.js`, `wear.js` | Several days, packing, diary; the screens for them; search, wash and sharing |
 | `js/store.js`, `backup.js`, `merge.js`, `server.js` | Pictures in the browser, backup, joining two closets, sync |
 | `sw.js`, `js/pwa.js` | Offline copy and updates |
 | [`local/`](../../local/) | Wearabouts on your computer, with your ChatGPT plan |
@@ -152,7 +173,8 @@ Found a problem? [Open an issue](https://github.com/vskrch/vskrch.github.io/issu
 - The guess of a garment's type is wrong for about 2 in 10 photos. Some browsers cannot read HEIC photos.
 - Measurements from a photo are estimates: within about 5 cm for one person in two, or 3 cm when you also give your weight.
 - The face on the figure is a likeness on a standard head, not a scan.
-- The first visit loads about 0.8 MB, which takes some seconds on a slow phone.
+- Trips use the forecast for the next 15 days, and the usual weather of the month after that. How formal an item is, is guessed from its type and name.
+- The first visit loads about 0.85 MB, which takes some seconds on a slow phone.
 - The app is in English.
 
 ## Licence and credits

@@ -28,3 +28,73 @@
 #facecv { display: block; width: min(100%, 300px); margin: 0 auto 8px; border-radius: 12px; touch-action: none; cursor: grab; }
 .facethumb { display: block; height: 120px; margin: 4px 0 10px; }
 .gfbox input[type="range"] { width: 100%; accent-color: #000; }
+
+/* js/wear.js and js/week.js: the closet in daily use, trips and weeks */
+.hang[hidden] { display: none !important; }
+.hang.wash .ph { opacity: 0.4; }
+.gfbar { display: flex; gap: 8px; margin: 8px 0 12px; }
+.gfbar .field { min-width: 0; min-height: 44px; font-size: 16px; border: 1px solid rgba(0, 0, 0, 0.3); border-radius: 12px; }
+.gfbar input { flex: 1 1 60%; }
+.gfbar select { flex: 0 1 40%; }
+.gfwash, .gftoday, .gfnudge, #gfnone { margin: 0 0 10px; }
+.gfacts, .gfrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0 4px; }
+.gfpiece .note { margin: 6px 0 0; }
+.gfprice { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; }
+.gfprice .field { width: 92px; min-height: 40px; font-size: 16px; }
+.gfrow .field { flex: 1 1 150px; width: auto; min-width: 0; }
+.gfnums { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 4px 0 8px; }
+.gfnums p { margin: 0; color: var(--ink2); font-size: 13px; }
+.gfnums b { display: block; font-size: 22px; line-height: 1.2; color: #000; }
+.gflist, .gfpack, .gfdays { list-style: none; margin: 0; padding: 0; }
+.gflist li { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; border-top: 1px solid rgba(0, 0, 0, 0.12); }
+.gflist .link { min-height: 44px; text-align: left; }
+.gflist .m { flex: none; }
+.gftwo { display: flex; gap: 12px; }
+.gftwo > span { flex: 1 1 0; min-width: 0; }
+.gftwo .field { width: 100%; }
+.gfseg { margin: 14px 0; }
+.gfseg button { min-height: 40px; padding: 0 16px; }
+.gfdays li { border-top: 1px solid rgba(0, 0, 0, 0.12); padding: 12px 0; }
+.gfdays li.past { opacity: 0.55; }
+.gfdhead { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.gfdhead .m { flex: 1 1 120px; }
+.gfdhead .field { flex: 0 0 auto; width: auto; min-height: 40px; }
+.gfthumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 8px; margin: 10px 0 0; }
+.gfthumbs > span { min-width: 0; }
+.gfthumbs .ph { display: flex; align-items: center; justify-content: center; width: 100%; height: 84px; background: #f2f2f2; border-radius: 10px; overflow: hidden; }
+.gfthumbs .ph img, .gfthumbs .ph svg, .gfthumbs .ph canvas { max-width: 88%; max-height: 92%; width: auto; height: auto; object-fit: contain; }
+.gfthumbs small { display: block; font-size: 12px; line-height: 1.25; margin-top: 4px; overflow-wrap: anywhere; }
+.gfbox .gfgap { margin: 8px 0 0; font-weight: 600; color: #8a3b00; font-size: 13px; }
+.gfpack li { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid rgba(0, 0, 0, 0.12); }
+.gfpack .ck { flex: 1; margin: 0; padding: 11px 0; }
+#sharepic { display: block; max-width: 100%; max-height: 62dvh; margin: 0 auto 12px; border-radius: 12px; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12); }
+
+.gffoot .say { flex: 1 1 100%; margin: 0; min-height: 0; }
+.gffoot .say:empty { display: none; }
+@media (pointer: coarse) { .gfbox .btn.sm, .gfacts .btn, .gfrow .btn { min-height: 44px; } }
+
+/* fingers need more room than the eye: the pressed area is larger than the drawing */
+.wordmark, #glwhy, #platemore, #grip { position: relative; }
+#top .wordmark::after, #glwhy::after, #platemore::after { content: ''; position: absolute; inset: -10px -8px; }
+@media (max-width: 1099px) { #top #aibtn { min-width: 40px; min-height: 44px; } #top #whobtn { min-height: 44px; } }
+/* the card at the side (tablets, a phone on its side): a message stands over the figure, and the AI button is at the top */
+@media (max-width: 1099px) {
+  html.side body .slip { left: calc((100% - var(--so)) / 2); right: auto; top: 58px; bottom: auto; max-width: calc(100% - var(--so) - 24px); }
+  html.side #top #aibtn { display: block; position: absolute; top: 0; right: calc(var(--so) + 10px); }
+}
+/* the menu never runs out of the window */
+#whomenu { max-height: calc(100dvh - 72px); overflow-y: auto; overscroll-behavior: contain; }
+/* a phone on its side: the profile and the AI button stand over the figure, so that the card has its whole height for the clothes */
+@media (max-width: 1099px) and (max-height: 500px) {
+  html.side body #top { padding-right: calc(var(--so) + 8px); }
+  html.side body #top #whobtn, html.side body #top #hubbtn, html.side body #top #aibtn { position: relative; left: auto; right: auto; top: auto; max-width: none; }
+  html.side body #whomenu { left: auto; right: calc(var(--so) + 8px); top: 48px; max-height: calc(100dvh - 56px); }
+  html.side body #plate { padding-top: 10px; }
+  html.side body #platecap { display: none; }
+}
+/* on a computer a message does not stand on the buttons of the figure */
+@media (min-width: 1100px) { body .slip { bottom: calc(var(--k, 1) * 66px); } }
+.gfrow .gfprice .field { flex: none; width: 92px; }
+.gfnudge .link + .link, .gftoday .link + .link { margin-left: 12px; }
+.gftwo > span:first-child { flex-grow: 1.8; }
+#platemore { min-width: 28px; }

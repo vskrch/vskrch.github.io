@@ -21,7 +21,7 @@
     const d = window.GFBox('bakbox', 'Backup and sync', '<h3>A file</h3><p>' + (n ? n + (n === 1 ? ' item' : ' items') + ' and ' + np + (np === 1 ? ' picture' : ' pictures') : 'Your profile') + '. The file also holds your measurements, skin colour and style. It does not hold your AI key.</p><div class="acts-row"><button type="button" class="btn solid" id="baksave">Save a backup</button><label class="btn" for="bakfile" tabindex="0">Restore from a file</label><input class="sr" type="file" id="bakfile" accept="application/json,.json"></div><div id="bakask"></div>' +
       '<h3>Several devices</h3><div id="baksync"></div><p class="say" role="status"></p>');
     const say = (t) => { d.querySelector('.say').textContent = t || ''; };
-    d.querySelector('#baksave').onclick = () => { const b = new Blob([J(file())], { type: 'application/json' }), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'wearabouts-backup-' + A.S.today() + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); say('Saved: ' + a.download + ' (' + Math.max(1, Math.round(b.size / 1024)) + ' KB).'); };
+    d.querySelector('#baksave').onclick = () => { const b = new Blob([J(file())], { type: 'application/json' }), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'wearabouts-backup-' + A.S.today() + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); window.GFWear.quiet(); say('Saved: ' + a.download + ' (' + Math.max(1, Math.round(b.size / 1024)) + ' KB).'); };
     d.querySelector('#bakfile').onchange = async (ev) => {
       const f = ev.target.files[0]; ev.target.value = ''; if (!f) return; let b; try { b = check(await f.text()); } catch (e) { return say(e.message); } say('');
       const q = d.querySelector('#bakask'); q.innerHTML = '<p>The file is from <b></b>: ' + b.n + (b.n === 1 ? ' item' : ' items') + ', ' + Object.keys(b.pics).length + ' pictures.</p><div class="acts-row"><button type="button" class="btn solid" data-r="0">Replace my profile</button><button type="button" class="btn" data-r="1">Only add its clothes</button></div>'; q.querySelector('b').textContent = b.at || 'an unknown day';
@@ -50,6 +50,6 @@
     };
     window.addEventListener('gf-sync', draw); draw();
   }
-  document.addEventListener('click', (ev) => { const b = ev.target.closest && ev.target.closest('[data-backup]'); if (!b) return; ev.preventDefault(); ev.stopImmediatePropagation(); const m = document.getElementById('whomenu'); if (m) m.remove(); open(); }, true);
+  document.addEventListener('click', (ev) => { const b = ev.target.closest && ev.target.closest('[data-backup]'); if (!b) return; ev.preventDefault(); ev.stopImmediatePropagation(); const m = document.getElementById('whomenu'); if (m) { m.remove(); document.getElementById('whobtn').setAttribute('aria-expanded', 'false'); } open(); }, true);
   window.GoFigureBackup = { file, check, restore, open };
 })();
