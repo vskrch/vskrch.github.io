@@ -8,7 +8,7 @@
   const save = () => { app().persist(true); app().redraw(); };
 
   /* ---- search and filter over the clothes ---- */
-  let q = '', f = 'all', off = 0; const FILTERS = [['top', 'Tops'], ['trousers', 'Trousers'], ['skirt', 'Skirts'], ['dress', 'Dresses'], ['layer', 'Jackets and coats'], ['shoes', 'Shoes'], ['bag', 'Bags'], ['hat', 'Hats'], ['scarf', 'Scarves'], ['wash', 'In the wash'], ['storage', 'Stored'], ['consider', 'Not bought yet'], ['idle', 'Not worn for 60 days']];
+  let q = '', f = 'all', off = 0; const FILTERS = [['top', 'Tops'], ['trousers', 'Trousers'], ['skirt', 'Skirts'], ['dress', 'Dresses'], ['layer', 'Jackets and coats'], ['shoes', 'Shoes'], ['bag', 'Bags'], ['hat', 'Hats'], ['scarf', 'Scarves'], ['wash', 'In the wash'], ['storage', 'Stored'], ['consider', 'On my wish list'], ['idle', 'Not worn for 60 days']];
   const hit = (p) => !app().isMe() || app().editing() || D.hit(p, q, f, today());
   function bar(list) {
     if (!app().isMe() || app().editing()) return ''; const n = (k) => list.filter((p) => D.hit(p, '', k, today())).length, has = FILTERS.map((x) => [x[0], x[1], n(x[0])]).filter((x) => x[2]), wash = list.filter((p) => p.wash).length;

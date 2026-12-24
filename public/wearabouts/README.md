@@ -75,7 +75,8 @@ Connect an AI, and it goes shopping for you, on any site you name.
 - Type it where you ask for outfits (*"find a linen shirt for work on Zara"*, *"shoes from myntra.com"*), or open **Picked for you** from the menu or from **Shop for me**.
 - Name shops or addresses, or leave it open. Add your country, a budget, your usual sizes and, if you like, a photo of yourself for colouring and style.
 - The AI searches the web with your measurements, colours, style and closet in mind, and proposes products and outfits, also with things you own.
-- **On the figure** shows a product or an outfit on your 3D figure. **On my photo** makes a picture of you in it. **Keep** puts it into your closet as "Not bought yet", so it counts in outfits. **No** means: never again.
+- **On the figure** shows a product or an outfit on your 3D figure. **On my photo** makes a picture of you in it.
+- **Add to wish list** saves it with its picture, price, size and shop, so you can try it on later with your own clothes. **Buy** opens that product's own page in the shop. **I bought it** moves it into your closet. **No** means: never again.
 - No shop, product or answer is built into the app. **A product is shown only when its link came out of the AI's own search**; everything else is dropped, and the app says how many. With Google Gemini, which names only the site, the AI has to open the page first.
 - With a Wearabouts [server](../../server/) or the [version on your computer](../../local/), the app also reads the shop's own page to check price, picture and stock. A shop that does not let programs read its pages is not read, and the card says where its facts come from.
 - No connected AI? Copy the question into any AI chat that can search the web, and paste the answer. Chats with the [connector](#use-your-closet-in-an-ai-chat-mcp-connector) can leave products there directly.
@@ -137,7 +138,7 @@ You can then ask, for example: *"Look at my Wearabouts closet and the weather in
 | `get_closet` | See your clothes, what is in the wash, when you last wore it, measurements, skin colour, style and city. No photos |
 | `get_forecast` | Get the real forecast for a city, up to 15 days ahead |
 | `save_outfit` | Suggest an outfit from your clothes. It appears in the app with **Undo** |
-| `pick_for_me` | Put products that it found in shops under **Picked for you** |
+| `pick_for_me` | Put products that it found in shops, with picture and link, under **Picked for you**, or on the wish list when you ask for that |
 | `add_clothes` | Add clothes, for example from an order e-mail. Also with **Undo** |
 
 It cannot delete anything, and it cannot spend your AI limit.

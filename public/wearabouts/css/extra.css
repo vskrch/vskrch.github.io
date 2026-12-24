@@ -132,3 +132,4 @@
 .gfempty .acts-row { gap: 10px; margin: 14px 0; }
 .gfempty .btn { min-height: 48px; }
 .gfbox a:not(.btn) { color: inherit; }
+.pkcard .pkbuy { margin-top: 10px; min-height: 44px; color: #fff; text-align: center; font-size: 14px; }
