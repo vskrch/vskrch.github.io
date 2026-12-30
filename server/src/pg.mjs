@@ -14,6 +14,15 @@ const SCHEMA = `CREATE TABLE IF NOT EXISTS wb_people (seq bigserial, id text PRI
   CREATE TABLE IF NOT EXISTS wb_doc (person text PRIMARY KEY, rev integer NOT NULL, profile text);
   CREATE TABLE IF NOT EXISTS wb_pics (person text NOT NULL, id text NOT NULL, sum text NOT NULL, pic text NOT NULL, PRIMARY KEY (person, id));
   CREATE TABLE IF NOT EXISTS wb_inbox (n bigserial, person text NOT NULL, body text NOT NULL, PRIMARY KEY (person, n));`;
+// Sign-in for AI apps (oauth.mjs), added later: a database from before gets these tables at its next use. Times are milliseconds
+const OAUTH = `CREATE TABLE IF NOT EXISTS wb_clients (id text PRIMARY KEY, secret text, method text NOT NULL, name text NOT NULL, uris text NOT NULL, made bigint NOT NULL);
+  CREATE TABLE IF NOT EXISTS wb_requests (id text PRIMARY KEY, client text NOT NULL, uri text NOT NULL, state text, challenge text NOT NULL, resource text NOT NULL, expires bigint NOT NULL);
+  CREATE TABLE IF NOT EXISTS wb_codes (code text PRIMARY KEY, client text NOT NULL, person text NOT NULL, uri text NOT NULL, challenge text NOT NULL, resource text NOT NULL, expires bigint NOT NULL, gid text);
+  CREATE TABLE IF NOT EXISTS wb_grants (id text PRIMARY KEY, person text NOT NULL, client text NOT NULL, name text NOT NULL, uri text NOT NULL, resource text NOT NULL, made text NOT NULL, used text, expires bigint NOT NULL);
+  CREATE INDEX IF NOT EXISTS wb_grants_person ON wb_grants (person);
+  CREATE TABLE IF NOT EXISTS wb_tokens (hash text PRIMARY KEY, kind text NOT NULL, gid text NOT NULL, person text NOT NULL, expires bigint NOT NULL, replaced bigint);
+  CREATE INDEX IF NOT EXISTS wb_tokens_gid ON wb_tokens (gid);`;
+const HOUR = 36e5, DAY = 864e5;
 const PEOPLE = 'SELECT p.id, p.name, p.monthly, p.made, coalesce(s.micro, 0) AS micro, coalesce(s.calls, 0) AS calls FROM wb_people p LEFT JOIN wb_spent s ON s.person = p.id AND s.month = $1';
 const person = (r) => ({ ...r, monthly: Number(r.monthly), micro: Number(r.micro) });
 
@@ -38,7 +47,7 @@ export function openStore({ connectionString, max = 5, onPool } = {}) {
   // the tables are made at the first use, all in one transaction. The lock keeps instances that start together apart. Once they are there,
   // nothing is run again: CREATE INDEX IF NOT EXISTS locks its table also when there is nothing to do, which stops the writes of other instances
   let made = null;
-  const ready = () => made ??= locked('wb:schema', async (q) => { if (!(await q("SELECT to_regclass('wb_inbox') IS NOT NULL AS there"))[0].there) await q(SCHEMA); }).catch((e) => { made = null; throw e; });
+  const ready = () => made ??= locked('wb:schema', async (q) => { const there = async (t) => (await q('SELECT to_regclass($1) IS NOT NULL AS there', [t]))[0].there; if (!await there('wb_inbox')) await q(SCHEMA); if (!await there('wb_tokens')) await q(OAUTH); }).catch((e) => { made = null; throw e; });
   const tx = async (lock, work) => { await ready(); return locked(lock, work); };
   const all = async (q, a) => { await ready(); return (await pool.query(q, a)).rows; };
   const one = async (q, a) => (await all(q, a))[0] ?? null;
@@ -50,7 +59,7 @@ export function openStore({ connectionString, max = 5, onPool } = {}) {
 
   const ledger = {
     async add(id, name, code, monthly) { await all('INSERT INTO wb_people (id, code, name, monthly, made) VALUES ($1, $2, $3, $4, $5)', [id, code, name.replaceAll('\0', ''), big(monthly), now()]); },
-    async remove(id) { return !!await one('WITH p AS (DELETE FROM wb_people WHERE id = $1 RETURNING id), c AS (DELETE FROM wb_connectors WHERE person = $1) SELECT id FROM p', [id]); },
+    async remove(id) { return !!await one('WITH p AS (DELETE FROM wb_people WHERE id = $1 RETURNING id), c AS (DELETE FROM wb_connectors WHERE person = $1), o AS (DELETE FROM wb_codes WHERE person = $1), g AS (DELETE FROM wb_grants WHERE person = $1), k AS (DELETE FROM wb_tokens WHERE person = $1) SELECT id FROM p', [id]); },
     async setConnector(id, code) {
       if (!code) await all('DELETE FROM wb_connectors WHERE person = $1', [id]);
       else await all('INSERT INTO wb_connectors (person, code, made) VALUES ($1, $2, $3) ON CONFLICT (person) DO UPDATE SET code = excluded.code, made = excluded.made, used = NULL', [id, code, now()]);
@@ -75,6 +84,68 @@ export function openStore({ connectionString, max = 5, onPool } = {}) {
     }),
     async settle(id, m, change) { await all('UPDATE wb_spent SET micro = greatest(0, micro + $1) WHERE person = $2 AND month = $3', [big(change), id, m]); },
   };
+
+  // ---------- sign-in for AI apps ----------
+  // every change holds one lock, so that a request, a code and a refresh token count once, on whatever instance
+  const signing = (work) => tx('wb:oauth', work);
+  const end = async (q, gid) => { await q('DELETE FROM wb_tokens WHERE gid = $1', [gid]); await q('DELETE FROM wb_codes WHERE gid = $1', [gid]); await q('DELETE FROM wb_grants WHERE id = $1', [gid]); };
+  // grants that nobody used for too long go, with all that belongs to them
+  const prune = (q, t) => q('WITH g AS (DELETE FROM wb_grants WHERE expires <= $1 RETURNING id), c AS (DELETE FROM wb_codes WHERE gid IN (SELECT id FROM g)) DELETE FROM wb_tokens WHERE gid IN (SELECT id FROM g)', [t]);
+  const pair = async (q, gid, person, t, p) => {
+    await q('DELETE FROM wb_tokens WHERE gid = $1 AND expires <= $2', [gid, t]);
+    await q("INSERT INTO wb_tokens (hash, kind, gid, person, expires) VALUES ($1, 'a', $3, $4, $5), ($2, 'r', $3, $4, $6)", [p.access, p.refresh, gid, person, t + HOUR, t + 60 * DAY]);
+  };
+  Object.assign(ledger, {
+    addClient: (c, t) => signing(async (q) => {
+      await prune(q, t); await q('DELETE FROM wb_clients c WHERE made < $1 AND NOT EXISTS (SELECT 1 FROM wb_grants g WHERE g.client = c.id)', [t - 30 * DAY]);
+      // the counts of sign-ins of apps that never came back. Locked rows are skipped: slow() is removing those
+      await q("DELETE FROM wb_hits WHERE ctid = ANY(ARRAY(SELECT ctid FROM wb_hits WHERE k LIKE 'oauth:authorize:%' AND at <= clock_timestamp() - interval '60 seconds' FOR UPDATE SKIP LOCKED))");
+      // anyone may register an app, so only the newest 1000 that nobody allowed are kept
+      await q('DELETE FROM wb_clients WHERE id IN (SELECT c.id FROM wb_clients c WHERE NOT EXISTS (SELECT 1 FROM wb_grants g WHERE g.client = c.id) ORDER BY made DESC, id OFFSET 999)');
+      await q('INSERT INTO wb_clients VALUES ($1, $2, $3, $4, $5, $6)', [c.id, c.secret, c.method, c.name, JSON.stringify(c.uris), t]);
+    }),
+    async client(id) { const c = await one('SELECT id, secret, method, name, uris FROM wb_clients WHERE id = $1', [id]); return c && { ...c, uris: JSON.parse(c.uris) }; },
+    addRequest: (r, t) => signing(async (q) => {
+      await q('DELETE FROM wb_requests WHERE expires <= $1', [t]);
+      await q('INSERT INTO wb_requests VALUES ($1, $2, $3, $4, $5, $6, $7)', [r.id, r.client, r.uri, r.state, r.challenge, r.resource, r.expires]);
+    }),
+    request: (id, t) => one('SELECT r.uri, c.name FROM wb_requests r JOIN wb_clients c ON c.id = r.client WHERE r.id = $1 AND r.expires > $2', [id, t]),
+    // the person answered: the request is gone, and code (if allowed) may be exchanged once, within a minute
+    decide: (id, t, person, code) => signing(async (q) => {
+      const r = (await q('DELETE FROM wb_requests WHERE id = $1 AND expires > $2 RETURNING client, uri, state, challenge, resource', [id, t]))[0]; if (!r) return null;
+      await q('DELETE FROM wb_codes WHERE gid IS NULL AND expires <= $1', [t]);
+      if (code) await q('INSERT INTO wb_codes (code, client, person, uri, challenge, resource, expires) VALUES ($1, $2, $3, $4, $5, $6, $7)', [code, r.client, person, r.uri, r.challenge, r.resource, t + 60000]);
+      return { uri: r.uri, state: r.state, iss: new URL(r.resource).origin };
+    }),
+    // a used code stays with its grant: whoever brings it again ends that grant
+    exchange: (x, t, p) => signing(async (q) => {
+      const c = (await q('SELECT c.*, k.name FROM wb_codes c JOIN wb_clients k ON k.id = c.client JOIN wb_people u ON u.id = c.person WHERE c.code = $1', [x.code]))[0]; if (!c) return false;
+      if (c.gid) { await end(q, c.gid); return false; }
+      if (Number(c.expires) <= t || c.client !== x.client || c.uri !== x.uri || c.challenge !== x.challenge || c.resource !== x.resource) return false;
+      const gid = crypto.randomUUID(); await prune(q, t);
+      await q('INSERT INTO wb_grants (id, person, client, name, uri, resource, made, expires) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)', [gid, c.person, c.client, c.name, c.uri, c.resource, new Date(t).toISOString(), t + 60 * DAY]);
+      await q('UPDATE wb_codes SET gid = $1 WHERE code = $2', [gid, x.code]); await pair(q, gid, c.person, t, p); return true;
+    }),
+    // a refresh token works once. Again within a minute: the answer was lost on the way. Later: it was copied, and the grant ends
+    refresh: (x, t, p) => signing(async (q) => {
+      const r = (await q("SELECT k.gid, k.expires, k.replaced, g.person, g.client, g.resource FROM wb_tokens k JOIN wb_grants g ON g.id = k.gid JOIN wb_people u ON u.id = g.person WHERE k.hash = $1 AND k.kind = 'r'", [x.hash]))[0];
+      if (!r || r.client !== x.client || r.resource !== x.resource) return false;
+      if (r.replaced != null && t - Number(r.replaced) > 60000) { await end(q, r.gid); return false; }
+      if (Number(r.expires) <= t) return false;
+      await q('UPDATE wb_tokens SET replaced = coalesce(replaced, $1) WHERE hash = $2', [t, x.hash]);
+      await q('UPDATE wb_grants SET expires = $1 WHERE id = $2', [t + 60 * DAY, r.gid]); await pair(q, r.gid, r.person, t, p); return true;
+    }),
+    revoke: (hash, client) => signing(async (q) => {
+      const r = (await q('SELECT g.id FROM wb_tokens k JOIN wb_grants g ON g.id = k.gid WHERE k.hash = $1 AND g.client = $2', [hash, client]))[0]; if (r) await end(q, r.id);
+    }),
+    async access(hash, resource, t) {
+      const g = await one("SELECT g.id, g.person FROM wb_tokens k JOIN wb_grants g ON g.id = k.gid JOIN wb_people u ON u.id = g.person WHERE k.hash = $1 AND k.kind = 'a' AND k.expires > $2 AND g.resource = $3", [hash, t, resource]); if (!g) return null;
+      if (!await slow(`mcp:${g.person}`, 60)) return { fast: true };
+      await all('UPDATE wb_grants SET used = $1 WHERE id = $2', [new Date(t).toISOString(), g.id]); return { id: g.person };
+    },
+    apps: (person, t) => all('SELECT id, name, uri, made, used FROM wb_grants WHERE person = $1 AND expires > $2 ORDER BY made, id', [person, t]),
+    endApp: (person, id) => signing(async (q) => { if (!(await q('SELECT 1 FROM wb_grants WHERE id = $1 AND person = $2', [id, person])).length) return false; await end(q, id); return true; }),
+  });
 
   // every change of one closet holds the lock of that closet
   const closet = (me) => {

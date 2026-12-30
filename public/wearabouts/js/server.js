@@ -1,5 +1,5 @@
 /* The optional server (folder server/ of the repository): one shared AI key behind personal access codes, and the closet on several devices.
-   window.GFServer: load, save, forget, call, home. window.GFSync: now, state. window.GFConnect: the parts that need no browser. */
+   window.GFServer: load, save, forget, call, home. window.GFSync: now, done, state. window.GFConnect: the parts that need no browser. */
 (function (g) {
   'use strict';
   const okUrl = (u) => /^https:\/\/[^/?#\s]+(\/[^?#\s]*)?$/.test(u) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(u);
@@ -31,7 +31,19 @@
       { id: 'other', name: 'Other', steps: [step('If the app can send a header, use this address and this header.', ['Address', url], ['Header', head]), step('If it has only one field for an address, use this one. It holds the key.', ['Address with the key', one])] },
     ];
   }
-  g.GFConnect = { okUrl, readInvite, apps };
+  /* the same apps where the server has a sign-in: only the address is pasted, and the app opens Wearabouts, where the person presses Allow */
+  function signInApps(url) {
+    const step = (text, ...copy) => ({ text, copy }), address = ['Address', url];
+    return [
+      { id: 'chatgpt', name: 'ChatGPT', steps: [step('In ChatGPT on the web, open Settings and turn on developer mode. Custom apps need it; look under Apps or Connectors.'), step('Create a custom app (connector) named Wearabouts with this address. For sign-in, choose OAuth.', address), step('ChatGPT opens Wearabouts: press Allow there. Then select Wearabouts in a chat. ChatGPT may ask before it saves something.')] },
+      { id: 'claude', name: 'Claude', steps: [step('In Claude, open Settings, then Connectors, and add a custom connector.'), step('Name it Wearabouts and paste this address. Leave the other fields empty.', address), step('Press Connect. Claude opens Wearabouts: press Allow there. Then turn the connector on in a chat.')] },
+      { id: 'muse', name: 'Muse', steps: [step('In muse.ai, open Settings, then Connectors, and add a custom connector with this address.', address), step('Or send this message in a Muse chat and ask it to add the connector.', ['Message for Muse', 'Add a custom connector called Wearabouts for the MCP server at ' + url + ' (streamable HTTP, with sign-in by OAuth).']), step('If Muse opens Wearabouts, press Allow there. Meta may change or limit custom connectors, so it may not work for every account.')] },
+      { id: 'code', name: 'Claude Code', steps: [step('Run this in a terminal.', ['Command', 'claude mcp add --transport http wearabouts ' + url]), step('Start Claude Code, type /mcp, choose wearabouts and sign in. Wearabouts opens: press Allow.')] },
+      { id: 'cursor', name: 'Cursor', steps: [step('In Cursor, open the settings for MCP and add a server. This opens the file mcp.json.'), step('Put this in the file and save it. If the file already has servers, add only the wearabouts part.', ['Text for mcp.json', JSON.stringify({ mcpServers: { wearabouts: { url } } }, null, 2)]), step('Cursor shows that the server needs a sign-in. Start it, and press Allow in Wearabouts.')] },
+      { id: 'other', name: 'Other', steps: [step('Add this address as a remote MCP server (streamable HTTP).', address), step('The app must support sign-in with OAuth. It opens Wearabouts: press Allow there.')] },
+    ];
+  }
+  g.GFConnect = { okUrl, readInvite, apps, signInApps };
 })(globalThis);
 
 (function () {
@@ -82,7 +94,7 @@
     A.takeProfile({ v: 3, units, me: m.me }, cuts, J(m.me) !== J(mine));
     await window.GFStore.set('syncbase', { me: JSON.parse(J(m.me)), units, pics });
     /* what an AI chat left through the connector. It is taken off the server first, so that two devices do not both add it */
-    const box = (await call('/v1/inbox')).items; if (box.length) { await call('/v1/inbox', { body: { taken: box[box.length - 1].n } }); box.forEach((x) => { try { A.deliver(x.body); } catch (e) {} }); }
+    const box = (await call('/v1/inbox')).items; if (box.length) { await call('/v1/inbox', { body: { taken: box[box.length - 1].n } }); box.forEach((x) => { try { if (A.deliver(x.body)) window.dispatchEvent(new CustomEvent('gf-delivered', { detail: x.body })); } catch (e) {} }); }
     return true;
   }
   async function now() {
@@ -94,7 +106,13 @@
     st.busy = false; say(); if (st.again) { st.again = false; later(500); }
   }
   const later = (ms) => { clearTimeout(timer); timer = setTimeout(now, ms); };
-  window.GFSync = { now, state: st };
+  /* a sync that starts after this call has finished. -> true when it worked */
+  const done = (ms) => new Promise((ok) => {
+    const from = Date.now(), end = (v) => { clearTimeout(t); window.removeEventListener('gf-sync', look); ok(v); };
+    const look = () => { if (!st.busy && !st.again && (st.err || st.at >= from)) end(!st.err && st.at >= from); }, t = setTimeout(() => end(false), ms);
+    window.addEventListener('gf-sync', look); now();
+  });
+  window.GFSync = { now, done, state: st };
   window.addEventListener('gf-ready', () => later(1200));
   window.addEventListener('gf-saved', () => later(4000));
   window.addEventListener('online', () => later(1000));

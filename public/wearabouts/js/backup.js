@@ -27,11 +27,11 @@
   }
 
   /* ---- signing in: at the website that is also the server only the code is asked ---- */
-  function signIn(d, el, say, draw) {
+  function signIn(d, el, say, draw, intro) {
     const S = window.GFServer, home = S.home();
     el.innerHTML = '<form novalidate><p></p><div data-urlrow><label class="lab" for="bakurl">Server address</label><input class="field" id="bakurl" type="url" placeholder="https://" autocapitalize="off" spellcheck="false"></div><label class="lab" for="bakcode">Access code or invitation link</label><input class="field" id="bakcode" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"><p class="gferr" id="bakerr" role="alert"></p><div class="acts-row"><button type="submit" class="btn solid">Sign in</button>' + (home ? '<button type="button" class="link gftap" data-other>Use another server</button>' : '') + '</div></form>';
     const q = (x) => el.querySelector(x), row = q('[data-urlrow]'), url = q('#bakurl'), code = q('#bakcode'), err = q('#bakerr'), go = q('[type=submit]'), other = q('[data-other]');
-    q('p').textContent = (d.gfgoal ? 'Sign in first. Then you can connect your AI app. ' : '') + (home ? 'Sync needs an access code or an invitation link from the person who runs this Wearabouts. Without one, use the file.' : 'Sync needs a Wearabouts server and an access code from the person who runs it. Without one, use the file.');
+    q('p').textContent = intro || (d.gfgoal ? 'Sign in first. Then you can connect your AI app. ' : '') + (home ? 'Sync needs an access code or an invitation link from the person who runs this Wearabouts. Without one, use the file.' : 'Sync needs a Wearabouts server and an access code from the person who runs it. Without one, use the file.');
     row.hidden = !!home;
     const calm = () => { err.textContent = ''; [url, code].forEach((f) => { f.removeAttribute('aria-invalid'); f.removeAttribute('aria-describedby'); }); };
     const bad = (f, t) => { calm(); err.textContent = t; f.setAttribute('aria-invalid', 'true'); f.setAttribute('aria-describedby', 'bakerr'); f.focus(); };
@@ -64,8 +64,8 @@
     note.textContent = ''; b.textContent = 'Copied'; window.GFSay('Copied'); clearTimeout(b.timer); b.timer = setTimeout(() => { b.textContent = 'Copy'; }, 2000);
   }
   /* the choice of the AI app (a group of radio buttons), and below it what to do there */
-  function steps(d, box, made) {
-    const list = window.GFConnect.apps(made.url, made.key), group = el('div', { className: 'gfapps' }), pane = el('div', {}), note = el('p', { className: 'say' });
+  function steps(d, box, list, intro, more) {
+    const group = el('div', { className: 'gfapps' }), pane = el('div', {}), note = el('p', { className: 'say' });
     group.setAttribute('role', 'radiogroup'); group.setAttribute('aria-label', 'Your AI app'); note.setAttribute('role', 'status');
     const pick = (i) => {
       d.gfapp = list[i].id;
@@ -76,39 +76,67 @@
         const b = button('Copy', 'sm', () => copy(f, b, note)); b.dataset.copy = id; b.setAttribute('aria-label', 'Copy: ' + label);
         return [el('label', { className: 'lab', htmlFor: id, textContent: label }), el('div', { className: 'gfcopy' }, f, b)];
       })))), note);
+      if (more && list[i].id === 'other') pane.append(more());
     };
     list.forEach((a, i) => { const b = button(a.name, 'sm', () => pick(i)); b.setAttribute('role', 'radio'); b.dataset.aiapp = a.id; group.append(b); });
     group.onkeydown = (ev) => {
       const at = [...group.children].indexOf(ev.target), n = list.length, to = { ArrowRight: at + 1, ArrowDown: at + 1, ArrowLeft: at - 1, ArrowUp: at - 1, Home: 0, End: n - 1 }[ev.key];
       if (at < 0 || to === undefined) return; ev.preventDefault(); const i = (to + n) % n; pick(i); group.children[i].focus();
     };
-    box.append(el('p', { textContent: 'Choose your AI app. The key is shown only now, and it works like a password: give it to nobody.' }), group, pane, el('p', { className: 'm', textContent: 'Then ask in the chat: “' + ASK + '”' }));
+    box.append(el('p', { textContent: intro }), group, pane, el('p', { className: 'm', textContent: 'Then ask in the chat: “' + ASK + '”' }));
     pick(Math.max(0, list.findIndex((a) => a.id === d.gfapp)));
   }
+  /* the apps that signed in, each with its End button */
+  function connected(S, box, apps, say, again) {
+    if (!apps.length) { box.replaceChildren(el('h3', { textContent: 'Connected apps' }), el('p', { className: 'm', textContent: 'None yet. An app appears here after you press Allow.' })); return; }
+    box.replaceChildren(el('h3', { textContent: 'Connected apps' }), el('ul', { className: 'gflist gfconnected' }, ...apps.map((a) => {
+      const name = window.GFConnect.appName(a);
+      const end = button('End', 'sm', async () => { end.disabled = true; try { await S.call('/v1/connector/apps/' + encodeURIComponent(a.id), { method: 'DELETE' }); await again(); say(name + ' can no longer use your closet.'); } catch (e) { end.disabled = false; say(name + ' is still connected. ' + e.message); } });
+      end.setAttribute('aria-label', 'End ' + name + ' (' + a.host + ')'); end.dataset.end = a.id;
+      return el('li', {}, el('span', {}, el('b', { textContent: name }), el('span', { className: 'm', textContent: a.host + ' · ' + (a.used ? 'last used ' + new Date(a.used).toLocaleString() : 'not used yet') })), end);
+    })));
+  }
   async function connector(d, host, synced) {
-    const S = window.GFServer;
-    host.innerHTML = '<h3>Use your closet in an AI chat</h3><p>A connector (MCP) lets Claude, ChatGPT, Muse, Cursor or another AI app look at your closet, get the forecast and suggest outfits. It cannot delete anything, and you can undo what it adds. The AI app then sees your clothes, measurements, skin colour and city.</p><div></div><p class="say" role="status"></p>';
-    const box = host.querySelector('div'), say = (t) => { host.querySelector(':scope > .say').textContent = t || ''; };
+    const S = window.GFServer, url = () => S.load().url.replace(/\/+$/, '') + '/mcp';
+    host.innerHTML = '<h3>Use your closet in an AI chat</h3><p>A connector (MCP) lets ChatGPT, Claude, Muse, Cursor or another AI app look at your closet, get the forecast and suggest outfits. It cannot delete anything, and you can undo what it adds. The AI app then sees your clothes, measurements, skin colour and city.</p><div></div><p class="say" role="status"></p><div data-apps></div>';
+    const box = host.querySelector('div'), list = host.querySelector('[data-apps]'), say = (t) => { host.querySelector(':scope > .say').textContent = t || ''; };
     const first = () => { const b = box.querySelector('[aria-checked="true"], button'); if (b) b.focus(); return b; };
-    const end = () => button('End the connector', '', async (ev) => { ev.target.disabled = true; try { await S.call('/v1/connector', { method: 'DELETE' }); d.gfkey = null; await show(); say('The key no longer works.'); first(); } catch (e) { say(e.message); ev.target.disabled = false; } });
+    const gap = (t) => el('p', { className: 'gfgap', textContent: t });
+    const end = (label) => button(label, '', async (ev) => { ev.target.disabled = true; try { await S.call('/v1/connector', { method: 'DELETE' }); d.gfkey = null; await show(); say('The key no longer works.'); first(); } catch (e) { say(e.message); ev.target.disabled = false; } });
+    const makeKey = async (b) => { b.disabled = true; say(''); try { d.gfkey = await S.call('/v1/connector', { body: {} }); d.gfapp = null; await show(); first(); } catch (e) { say(e.message); b.disabled = false; b.focus(); } };
+    let signin = false; // this server lets an AI app sign in
+    const read = () => S.call('/v1/connector');
+    const apps = (r) => connected(S, list, r.apps, say, async () => { const x = await read(); apps(x); const next = list.querySelector('button') || box.querySelector('button'); if (next) next.focus(); });
     const show = async () => {
-      let far = null, failed = '';
-      if (!d.gfkey) try { far = (await S.call('/v1/connector')).connector; } catch (e) { failed = e.message; }
+      let r = null, failed = '';
+      try { r = await read(); } catch (e) { failed = e.message; }
       if (!box.isConnected) return; box.textContent = ''; say(failed);
-      const row = el('div', { className: 'acts-row' });
-      if (!synced) box.append(el('p', { className: 'gfgap', textContent: 'First turn on sync above: the AI chat sees the copy of your closet on the server.' }));
-      if (d.gfkey) { steps(d, box, d.gfkey); row.append(end()); }
-      else if (failed) row.append(button('Try again', '', show));
-      else {
-        if (far) box.append(el('p', { className: 'm', textContent: (far.used ? 'Connected. Last used ' + new Date(far.used).toLocaleString() + '.' : 'A key exists. No app has used it yet.') + ' A key is shown only once. A new key stops the old one.' }));
-        if (synced) row.append(button(far ? 'Make a new key' : 'Connect an AI app', far ? '' : 'solid', async (ev) => { const b = ev.target; b.disabled = true; say(''); try { d.gfkey = await S.call('/v1/connector', { body: {} }); await show(); first(); } catch (e) { say(e.message); b.disabled = false; b.focus(); } }));
-        if (far) row.append(end());
+      const far = r && r.connector, row = el('div', { className: 'acts-row' }), used = () => (far.used ? 'Last used ' + new Date(far.used).toLocaleString() + '.' : 'No app has used it yet.');
+      signin = !!(r && Array.isArray(r.apps)) || (failed && signin);
+      if (r && signin) apps(r); else if (!signin) list.textContent = '';
+      if (d.gfkey) { // the key is shown only now
+        steps(d, box, window.GFConnect.apps(d.gfkey.url, d.gfkey.key), 'Choose your AI app. The key is shown only now, and it works like a password: give it to nobody.'); row.append(end('End the connector'));
+      } else if (failed) row.append(button('Try again', '', show));
+      else if (signin) {
+        if (!synced) box.append(gap('Sync is off. The AI app sees the copy of your closet on the server, so turn on sync above, or do it when Wearabouts asks you to allow the app.'));
+        const need = () => { const b = button('My app needs a key instead', '', () => { if (!synced) return say('First turn on sync above: an app with a key sees the copy of your closet on the server.'); makeKey(b); }); b.dataset.needkey = ''; return el('div', { className: 'acts-row' }, b); };
+        if (d.gfshow) steps(d, box, window.GFConnect.signInApps(url()), 'Choose your AI app. You paste only the address. The app then opens Wearabouts, where you press Allow.', need);
+        else row.append(button('Connect an AI app', 'solid', () => { d.gfshow = true; show().then(first); }));
+        if (far) { box.append(el('p', { className: 'm', textContent: 'A connector key exists too. ' + used() })); row.append(end('End the key')); }
+      } else {
+        if (!synced) box.append(gap('First turn on sync above: the AI chat sees the copy of your closet on the server.'));
+        if (far) box.append(el('p', { className: 'm', textContent: (far.used ? 'Connected. ' : 'A key exists. ') + used() + ' A key is shown only once. A new key stops the old one.' }));
+        if (synced) { const b = button(far ? 'Make a new key' : 'Connect an AI app', far ? '' : 'solid', () => makeKey(b)); row.append(b); }
+        if (far) row.append(end('End the connector'));
       }
       box.append(row);
     };
+    /* the person allows the app in another tab, and comes back: the list is read again */
+    const back = async () => { if (!box.isConnected) return document.removeEventListener('visibilitychange', back); if (document.hidden || !signin || list.contains(document.activeElement)) return; try { const r = await read(); if (r.apps) apps(r); } catch (e) {} };
+    document.addEventListener('visibilitychange', back);
     await show();
     /* the person came here to connect an AI app: go to the next thing to press */
-    if (d.gfgoal && box.isConnected) { d.gfgoal = false; const sw = d.querySelector('#bakon'), to = synced ? first() : sw; if (to) { to.focus(); host.scrollIntoView({ block: 'nearest' }); } }
+    if (d.gfgoal && box.isConnected) { d.gfgoal = false; const sw = d.querySelector('#bakon'); if (signin && !d.gfkey && !d.gfshow) { d.gfshow = true; await show(); } const to = signin || synced ? first() : sw; if (to) { to.focus(); host.scrollIntoView({ block: 'nearest' }); } }
   }
 
   /* ---- signed in: the switch for sync, its state, and the connector. Only what changed is drawn again, so the focus stays ---- */
@@ -118,7 +146,7 @@
     box.querySelector('b').textContent = new URL(c.url).host;
     box.querySelector('#bakon').onchange = (ev) => { S.save(Object.assign(S.load(), { sync: ev.target.checked })); draw(); window.GFSync.now(); };
     box.querySelector('[data-now]').onclick = () => { if (!window.GFSync.state.busy) window.GFSync.now(); };
-    box.querySelector('[data-out]').onclick = () => { S.forget(); d.gfkey = d.gfapp = null; if (window.GoFigureAI) window.GoFigureAI.leftServer(); draw(); say('Signed out. The clothes stay on this device, and the server keeps its copy.'); const f = d.querySelector('#bakcode'); if (f) f.focus(); };
+    box.querySelector('[data-out]').onclick = () => { S.forget(); d.gfkey = d.gfapp = d.gfshow = null; if (window.GoFigureAI) window.GoFigureAI.leftServer(); draw(); say('Signed out. The clothes stay on this device, and the server keeps its copy.'); const f = d.querySelector('#bakcode'); if (f) f.focus(); };
   }
   function state(d, box, c) {
     const s = window.GFSync.state, p = box.querySelector('#bakstate'), now = box.querySelector('[data-now]');
@@ -150,7 +178,7 @@
     window.addEventListener('gf-sync', draw); draw();
     if (d.gfgoal && !S.load()) { d.gfgoal = false; const f = d.querySelector('#bakurl').offsetParent ? d.querySelector('#bakurl') : d.querySelector('#bakcode'); f.focus(); f.scrollIntoView({ block: 'nearest' }); }
   }
-  window.addEventListener('gf-ready', () => { try { if (!sessionStorage.getItem(NEXT)) return; sessionStorage.removeItem(NEXT); } catch (e) { return; } open(); });
+  window.addEventListener('gf-ready', () => { try { if (!sessionStorage.getItem(NEXT)) return; sessionStorage.removeItem(NEXT); } catch (e) { return; } if (!(window.GFConsent && window.GFConsent.pending())) open(); }); // a waiting request of an AI app goes first
   document.addEventListener('click', (ev) => { const b = ev.target.closest && ev.target.closest('[data-backup]'); if (!b) return; ev.preventDefault(); ev.stopImmediatePropagation(); const m = document.getElementById('whomenu'); if (m) { m.remove(); document.getElementById('whobtn').setAttribute('aria-expanded', 'false'); } open(); }, true);
-  window.GoFigureBackup = { file, check, restore, open, joined };
+  window.GoFigureBackup = { file, check, restore, open, joined, signIn };
 })();

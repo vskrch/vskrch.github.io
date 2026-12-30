@@ -78,7 +78,17 @@ test('the server sees the path that was asked, also after a rewrite', async () =
 
 test('vercel.json sends every server path to the function', async () => {
   const c = JSON.parse(await read('vercel.json', ROOT)), m = /^\/:p\((.*)\)$/.exec(c.rewrites[0].source), server = new RegExp(`^/(?:${m[1]})$`);
-  for (const p of ['/v1/me', '/v1/pics/a', '/admin/people', '/mcp', '/mcp/key', '/health']) assert.match(p, server);
-  for (const p of ['/', '/sw.js', '/js/mcp.mjs', '/privacy.html']) assert.doesNotMatch(p, server);
+  for (const p of ['/v1/me', '/v1/pics/a', '/admin/people', '/mcp', '/mcp/key', '/health', '/oauth/token', '/oauth/v1.0/authorize', '/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp', '/.well-known/oauth-authorization-server/mcp']) assert.match(p, server);
+  for (const p of ['/', '/sw.js', '/js/mcp.mjs', '/privacy.html', '/card.html', '/xwell-known/oauth-protected-resource']) assert.doesNotMatch(p, server);
+  assert.equal(c.functions['api/index.mjs'].includeFiles, 'public/wearabouts/card.html');
+  assert.match(await read('robots.txt'), /Disallow: \/oauth\//);
   assert.equal(c.functions['api/index.mjs'].maxDuration, 300);
+});
+
+test('the query of a sign-in stays whole through the rewrite, also with a parameter named __path of the app', () => {
+  const q = 'client_id=a&redirect_uri=https%3A%2F%2Fapp.example%2Fcb%3Fx%3D1&state=s+1';
+  for (const query of [`__path=oauth%2Fv1.0%2Fauthorize&${q}&__path=zzz`, `__path=zzz&${q}&__path=oauth%2Fv1.0%2Fauthorize`]) {
+    const u = new URL(asked(new Request(`https://w.example/api/index?${query}`)).url);
+    assert.equal(u.pathname, '/oauth/v1.0/authorize'); assert.equal(u.searchParams.get('redirect_uri'), 'https://app.example/cb?x=1'); assert.equal(u.searchParams.get('state'), 's 1'); assert.equal(u.searchParams.get('__path'), null);
+  }
 });

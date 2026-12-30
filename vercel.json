@@ -5,12 +5,13 @@
   "outputDirectory": "dist-vercel",
   "functions": {
     "api/index.mjs": {
-      "maxDuration": 300
+      "maxDuration": 300,
+      "includeFiles": "public/wearabouts/card.html"
     }
   },
   "rewrites": [
     {
-      "source": "/:p(v1/.*|admin/.*|mcp|mcp/.*|health)",
+      "source": "/:p(v1/.*|admin/.*|mcp|mcp/.*|health|oauth/.*|\\.well-known/oauth-protected-resource.*|\\.well-known/oauth-authorization-server.*)",
       "destination": "/api/index?__path=:p"
     }
   ],
@@ -49,10 +50,15 @@
         {
           "key": "Permissions-Policy",
           "value": "accelerometer=(), bluetooth=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), midi=(), payment=(), serial=(), usb=()"
-        },
+        }
+      ]
+    },
+    {
+      "source": "/oauth/(.*)",
+      "headers": [
         {
-          "key": "Cross-Origin-Opener-Policy",
-          "value": "same-origin-allow-popups"
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
         }
       ]
     },

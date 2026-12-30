@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wearabouts outfit</title>
+<!-- The outfit card that an AI app shows in its chat (MCP Apps). One file, and it asks the network for nothing: it talks only to the app that holds it. -->
+<style>
+:root { --bg: #fff; --fg: #111; --sub: #555; --panel: #f2f2f2; --line: rgba(0, 0, 0, 0.16); --edge: rgba(0, 0, 0, 0.55); --bad: #a1140a; color-scheme: light; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #1d1d1f; --fg: #f3f3f4; --sub: #b9b9be; --panel: #2c2c30; --line: rgba(255, 255, 255, 0.18); --edge: rgba(255, 255, 255, 0.6); --bad: #ff9d94; color-scheme: dark; } }
+:root[data-theme="dark"] { --bg: #1d1d1f; --fg: #f3f3f4; --sub: #b9b9be; --panel: #2c2c30; --line: rgba(255, 255, 255, 0.18); --edge: rgba(255, 255, 255, 0.6); --bad: #ff9d94; color-scheme: dark; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; overflow-wrap: anywhere; }
+main { max-width: 760px; margin: 0 auto; padding: 14px 12px; }
+h1 { font-size: 18px; line-height: 1.3; margin: 0; }
+h2 { font-size: 14px; margin: 0; }
+p { margin: 4px 0 0; }
+.sub { color: var(--sub); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#msg { padding: 28px 8px; text-align: center; color: var(--sub); margin: 0; }
+#msg.bad { color: var(--bad); font-weight: 600; }
+#msg.wait { animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: 0.45; } }
+#fig { display: grid; grid-template-columns: 1fr 1.25fr 1fr; gap: 4px; align-items: start; background: var(--panel); border-radius: 16px; padding: 12px 6px; margin: 10px 0 0; }
+.col { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; }
+.col.side { padding-top: 36px; }
+button { font: inherit; color: inherit; cursor: pointer; }
+.piece { display: flex; flex-direction: column; align-items: center; width: 100%; min-width: 0; min-height: 44px; padding: 4px 2px; border: 1px solid transparent; border-radius: 12px; background: none; text-align: center; font-size: 12px; line-height: 1.3; }
+button.piece:hover { border-color: var(--line); }
+button.piece[aria-expanded="true"] { border: 2px solid var(--fg); }
+.piece svg { display: block; width: 100%; max-width: 88px; height: auto; margin-bottom: 2px; }
+.piece.hat svg, .piece.bag svg, .piece.shoes svg { max-width: 64px; }
+.change { color: var(--sub); text-decoration: underline; }
+svg .body { stroke: var(--edge); stroke-width: 1.25; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+svg .seam { fill: none; stroke: var(--edge); stroke-width: 1.25; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+#pick { border: 1px solid var(--line); border-radius: 16px; padding: 10px; margin: 10px 0 0; }
+.phead { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+#choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; margin: 8px 0 0; }
+#choices .piece { border-color: var(--line); background: var(--panel); justify-content: flex-end; }
+#choices svg { max-width: 64px; max-height: 80px; }
+.btn { min-height: 36px; padding: 6px 14px; border: 1px solid var(--edge); border-radius: 999px; background: none; font-weight: 600; }
+.btn.solid { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.btn:disabled { cursor: default; opacity: 0.6; }
+#acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
+#status { min-height: 20px; margin: 8px 0 0; font-weight: 600; }
+#status:empty { min-height: 0; margin: 0; }
+#status.bad { color: var(--bad); }
+:focus-visible { outline: 3px solid var(--fg); outline-offset: 2px; }
+@media (pointer: coarse) { .btn { min-height: 44px; } }
+@media (max-width: 420px) { #save { flex: 1 1 100%; } #acts .btn { flex: 1 1 auto; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+<p id="msg" class="wait" role="status">Getting the outfit…</p>
+<div id="view" hidden>
+<h1 id="name"></h1>
+<p class="sub" id="occasion"></p>
+<div id="fig" role="group" aria-label="The outfit"></div>
+<div id="pick" hidden><div class="phead"><h2 id="pickh"></h2><button type="button" class="btn" id="pickclose">Close</button></div><div id="choices" role="group" aria-labelledby="pickh"></div></div>
+<p id="note"></p>
+<div id="acts"><button type="button" class="btn solid" id="save" hidden>Save to Wearabouts</button><button type="button" class="btn" data-ask="another" hidden>Another</button><button type="button" class="btn" data-ask="warmer" hidden>Warmer</button><button type="button" class="btn" data-ask="cooler" hidden>Cooler</button></div>
+</div>
+<p id="status" role="status"></p>
+</main>
+<script>
+(() => {
+'use strict';
+const $ = (id) => document.getElementById(id);
+const WORD = { top: 'top', layer: 'jacket or coat', dress: 'dress', skirt: 'skirt', trousers: 'trousers', shoes: 'shoes', bag: 'bag', hat: 'hat', scarf: 'scarf' };
+let host = {}, ready = false, data = null, shown = [], saved = false, saving = false, picking = -1;
+
+/* ---- the bridge: JSON-RPC over postMessage, with the app that holds this card and nobody else ---- */
+let next = 1; const calls = new Map();
+const post = (m) => window.parent.postMessage(Object.assign({ jsonrpc: '2.0' }, m), '*');
+const request = (method, params, ms = 30000) => new Promise((ok, no) => {
+  const id = next++; calls.set(id, { ok, no, t: setTimeout(() => { calls.delete(id); no(new Error('No answer from the app.')); }, ms) }); post({ id, method, params });
+});
+window.addEventListener('message', (ev) => {
+  const m = ev.data; if (ev.source !== window.parent || !m || m.jsonrpc !== '2.0') return;
+  if (m.method && m.id !== undefined) return post(m.method === 'ping' || m.method === 'ui/resource-teardown' ? { id: m.id, result: {} } : { id: m.id, error: { code: -32601, message: 'Method not found' } });
+  if (m.method) return told(m.method, m.params || {});
+  const c = calls.get(m.id); if (!c) return; calls.delete(m.id); clearTimeout(c.t);
+  if (m.error) c.no(new Error(m.error.message || 'The app refused this.')); else c.ok(m.result || {});
+});
+const textOf = (r) => (Array.isArray(r && r.content) ? r.content : []).filter((x) => x && x.type === 'text').map((x) => x.text).join(' ').trim();
+function told(method, p) {
+  if (method === 'ui/notifications/tool-input') { if (!data) state('Getting the outfit' + (p.arguments && p.arguments.name ? ' “' + String(p.arguments.name).slice(0, 60) + '”' : '') + '…', 'wait'); }
+  else if (method === 'ui/notifications/tool-result') result(p);
+  else if (method === 'ui/notifications/tool-cancelled') { if (!data) state('The outfit was not made.'); }
+  else if (method === 'ui/notifications/host-context-changed') context(p);
+}
+function context(c) {
+  if (c.theme === 'light' || c.theme === 'dark') document.documentElement.dataset.theme = c.theme;
+  const i = c.safeAreaInsets; if (i) document.body.style.padding = [i.top, i.right, i.bottom, i.left].map((n) => (Number(n) || 0) + 'px').join(' ');
+}
+
+/* ---- what is on the card ---- */
+function state(text, cls) { const m = $('msg'); m.textContent = text; m.className = cls || ''; m.hidden = false; $('view').hidden = true; }
+const status = (t, bad) => { $('status').textContent = t || ''; $('status').className = bad ? 'bad' : ''; };
+const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
+const clean = (x) => (x && typeof x.id === 'string' && WORD[x.kind] ? { id: x.id, kind: x.kind, name: str(x.name, 90) || WORD[x.kind], colour: /^#[0-9a-f]{6}$/i.test(x.colour) ? x.colour : '#999999', sleeve: str(x.sleeve, 10), length: str(x.length, 10) } : null);
+function result(r) {
+  if (r.isError) { data = null; return state(textOf(r) || 'The outfit could not be made.', 'bad'); }
+  let d = r.structuredContent; if (!d) try { d = JSON.parse(textOf(r)); } catch (e) { d = null; }
+  const items = (d && Array.isArray(d.items) ? d.items : []).map(clean).filter(Boolean).slice(0, 9);
+  if (!items.length) { data = null; return state('There is no outfit to show.'); }
+  data = d; shown = items; saved = false; picking = -1; status('');
+  $('name').textContent = str(d.name, 60) || 'Outfit'; $('occasion').textContent = str(d.occasion, 160); $('note').textContent = str(d.note, 600);
+  $('msg').hidden = true; $('view').hidden = false; draw();
+}
+
+/* ---- the drawings: flat clothes in their colours ---- */
+const NS = 'http://www.w3.org/2000/svg';
+function drawing(x) {
+  let h = 100, body = '', seam = '';
+  const L = (map, d) => map[x.length] || d;
+  if (x.kind === 'top' || x.kind === 'layer') {
+    const hem = x.kind === 'top' ? L({ cropped: 62, waist: 72, hip: 84, thigh: 96 }, 84) : L({ waist: 72, hip: 86, thigh: 100, knee: 118, calf: 138 }, 90);
+    const sl = x.sleeve || (x.kind === 'layer' ? 'long' : 'short');
+    const arm = { none: ['L68 14 Q62 26 68 40', 'L32 40 Q38 26 32 14'], short: ['L72 14 L90 34 L78 44 L69 36', 'L31 36 L22 44 L10 34 L28 14'], elbow: ['L72 14 L86 22 L92 54 L80 57 L69 36', 'L31 36 L20 57 L8 54 L14 22 L28 14'], long: ['L72 14 L84 20 L94 80 L83 82 L69 36', 'L31 36 L17 82 L6 80 L16 20 L28 14'] };
+    const a = arm[sl] || arm.short;
+    body = 'M38 8 Q50 20 62 8 ' + a[0] + ' L' + (x.kind === 'layer' ? 72 : 69) + ' ' + hem + ' H' + (x.kind === 'layer' ? 28 : 31) + ' ' + a[1] + ' Z';
+    if (x.kind === 'layer') seam = 'M38 8 L50 36 L62 8 M50 36 V' + hem;
+    h = hem + 6;
+  } else if (x.kind === 'dress') {
+    const hem = L({ short: 100, knee: 118, calf: 138, ankle: 156 }, 118), long = x.sleeve === 'long' || x.sleeve === 'elbow', sh = x.sleeve === 'short';
+    const r = long ? 'L70 12 L82 18 L90 ' + (x.sleeve === 'long' ? 76 : 52) + ' L80 ' + (x.sleeve === 'long' ? 78 : 54) + ' L66 32' : sh ? 'L70 12 L84 28 L74 36 L66 32' : 'L66 12 Q62 22 66 34';
+    const l = long ? 'L34 32 L20 ' + (x.sleeve === 'long' ? 78 : 54) + ' L10 ' + (x.sleeve === 'long' ? 76 : 52) + ' L18 18 L30 12' : sh ? 'L34 32 L26 36 L16 28 L30 12' : 'L34 34 Q38 22 34 12';
+    body = 'M39 8 Q50 20 61 8 ' + r + ' L62 50 L78 ' + hem + ' Q50 ' + (hem + 6) + ' 22 ' + hem + ' L38 50 ' + l + ' Z';
+    seam = 'M38 50 H62'; h = hem + 8;
+  } else if (x.kind === 'skirt') {
+    const hem = L({ short: 46, knee: 62, calf: 82, ankle: 100 }, 62), w = 20 + hem / 8;
+    body = 'M34 6 H66 L' + (50 + w + 4) + ' ' + hem + ' Q50 ' + (hem + 6) + ' ' + (46 - w) + ' ' + hem + ' Z'; seam = 'M34 13 H66'; h = hem + 8;
+  } else if (x.kind === 'trousers') {
+    const hem = L({ short: 48, knee: 66, cropped: 90, ankle: 106, full: 114 }, 114);
+    body = 'M32 6 H68 L73 ' + hem + ' H55 L50 40 L45 ' + hem + ' H27 Z'; seam = 'M32 13 H68 M50 13 V40'; h = hem + 6;
+  } else if (x.kind === 'shoes') {
+    const boot = x.length === 'ankle' || x.length === 'knee', y = boot ? 6 : 22;
+    body = 'M20 ' + y + ' H40 V30 Q42 38 44 44 Q46 52 34 52 H12 Q6 50 12 38 Q18 32 20 22 Z M80 ' + y + ' H60 V30 Q58 38 56 44 Q54 52 66 52 H88 Q94 50 88 38 Q82 32 80 22 Z'; h = 56;
+  } else if (x.kind === 'bag') {
+    body = 'M20 30 H80 L86 74 Q86 80 80 80 H20 Q14 80 14 74 Z'; seam = 'M36 30 Q36 8 50 8 Q64 8 64 30'; h = 86;
+  } else if (x.kind === 'hat') {
+    body = 'M28 44 Q28 10 50 10 Q72 10 72 44 Q94 46 94 52 Q50 62 6 52 Q6 46 28 44 Z'; seam = 'M28 44 Q50 50 72 44'; h = 64;
+  } else {
+    body = 'M34 8 Q50 24 66 8 L76 18 Q62 34 58 40 L68 88 L52 92 L48 46 L40 80 L26 74 L40 38 L24 18 Z'; h = 98;
+  }
+  const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', '0 0 100 ' + h); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('focusable', 'false');
+  const path = (d, cls, fill) => { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); p.setAttribute('class', cls); if (fill) p.setAttribute('fill', fill); svg.append(p); };
+  path(body, 'body', x.colour); if (seam) path(seam, 'seam');
+  return svg;
+}
+const span = (cls, text) => { const s = document.createElement('span'); s.className = cls; s.textContent = text; return s; };
+function piece(x, tag) {
+  const e = document.createElement(tag); e.className = 'piece ' + x.kind; if (tag === 'button') e.type = 'button';
+  e.append(drawing(x), span('pname', x.name)); return e;
+}
+/* the other pieces of the same kind that are not on the card */
+const others = (kind) => { const c = data.choices && Object.prototype.hasOwnProperty.call(data.choices, kind) && data.choices[kind]; return (Array.isArray(c) ? c : []).map(clean).filter((y) => y && y.kind === kind && !shown.some((s) => s.id === y.id)).slice(0, 12); };
+
+function draw() {
+  const cols = ['col side', 'col', 'col side'].map((c) => { const d = document.createElement('div'); d.className = c; return d; });
+  const place = { layer: 0, hat: 1, top: 1, dress: 1, skirt: 1, trousers: 1, shoes: 1, scarf: 2, bag: 2 }, order = ['hat', 'scarf', 'layer', 'dress', 'top', 'skirt', 'trousers', 'shoes', 'bag'];
+  shown.map((x, i) => [x, i]).sort((a, b) => order.indexOf(a[0].kind) - order.indexOf(b[0].kind)).forEach(([x, i]) => {
+    const can = others(x.kind).length > 0, e = piece(x, can ? 'button' : 'div');
+    if (can) { e.append(span('change', 'Change')); e.dataset.i = i; e.setAttribute('aria-expanded', String(picking === i)); e.setAttribute('aria-controls', 'pick'); e.onclick = () => pick(picking === i ? -1 : i); }
+    cols[place[x.kind]].append(e);
+  });
+  $('fig').replaceChildren(...cols);
+  buttons();
+}
+function pick(i) {
+  const was = picking; picking = i; draw(); $('pick').hidden = i < 0;
+  if (i < 0) { const b = $('fig').querySelector('[data-i="' + was + '"]'); if (b) b.focus(); return; }
+  const x = shown[i]; $('pickh').textContent = 'Change the ' + WORD[x.kind];
+  $('choices').replaceChildren(...others(x.kind).map((y) => { const b = piece(y, 'button'); b.onclick = () => swap(i, y); return b; }));
+  $('choices').firstChild.focus();
+}
+function swap(i, y) {
+  shown[i] = y; saved = false; pick(-1);
+  const b = $('fig').querySelector('[data-i="' + i + '"]'); if (b) b.focus();
+  status(y.name + ' is on the card now.');
+  if (host.updateModelContext) request('ui/update-model-context', { content: [{ type: 'text', text: 'The person changed the outfit on the card. It is now: ' + shown.map((s) => s.name + ' (id ' + s.id + ')').join(', ') + '. It is not saved yet.' }] }).catch(() => {});
+}
+$('pickclose').onclick = () => pick(-1);
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && picking >= 0) { ev.preventDefault(); pick(-1); } });
+
+/* ---- save, and ask for another ---- */
+function buttons() {
+  $('save').hidden = !host.serverTools; $('save').disabled = saving || saved; $('save').textContent = saved ? 'Saved' : 'Save to Wearabouts';
+  document.querySelectorAll('[data-ask]').forEach((b) => { b.hidden = !host.message; });
+}
+$('save').onclick = async () => {
+  if (saving || saved) return; const ids = shown.map((x) => x.id), name = str(data.name, 60) || 'Outfit', occasion = str(data.occasion, 160);
+  saving = true; buttons(); status('Saving…');
+  try {
+    const r = await request('tools/call', { name: 'save_outfit', arguments: Object.assign({ name, item_ids: ids }, occasion ? { occasion } : {}) }, 60000);
+    if (r.isError) status(textOf(r) || 'The outfit was not saved.', true);
+    else { saved = shown.map((x) => x.id).join() === ids.join(); status('Saved. It is in Wearabouts.'); }
+  } catch (e) { status('The outfit was not saved. ' + e.message, true); }
+  saving = false; buttons();
+  if (!saved) $('save').focus();
+};
+const ASK = { another: 'Show me another outfit for this.', warmer: 'Show me a warmer outfit for this.', cooler: 'Show me a cooler outfit for this.' };
+document.querySelectorAll('[data-ask]').forEach((b) => { b.onclick = async () => {
+  const text = ASK[b.dataset.ask] + ' The card shows “' + (str(data.name, 60) || 'Outfit') + '”: ' + shown.map((x) => x.name).join(', ') + '. Use my Wearabouts closet and show it with try_outfit.';
+  b.disabled = true; status('Asking…');
+  try { const r = await request('ui/message', { role: 'user', content: [{ type: 'text', text }] }); status(r.isError ? 'The app did not send the message.' : 'Asked in the chat.', r.isError); }
+  catch (e) { status('The app did not send the message.', true); }
+  b.disabled = false;
+}; });
+
+/* ---- start ---- */
+let height = 0;
+const size = () => { if (!ready) return; const h = Math.ceil(document.documentElement.getBoundingClientRect().height); if (h && h !== height) { height = h; post({ method: 'ui/notifications/size-changed', params: { height: h } }); } };
+if (window.parent === window) state('This card shows an outfit inside an AI app.');
+else request('ui/initialize', { appInfo: { name: 'wearabouts-outfit', version: '1.0.0' }, appCapabilities: { availableDisplayModes: ['inline'] }, protocolVersion: '2026-01-26' }, 20000).then((r) => {
+  host = r.hostCapabilities || {}; context(r.hostContext || {}); ready = true; post({ method: 'ui/notifications/initialized', params: {} });
+  if (data) buttons(); new ResizeObserver(size).observe(document.documentElement); size();
+}).catch(() => state('The app did not answer, so the outfit cannot be shown.', 'bad'));
+})();
+</script>
+</body>
+</html>

@@ -2,6 +2,7 @@
 // env holds the settings, and the two stores: LEDGER (the people and the money) and CLOSET (the profile and the pictures of one person).
 import { mcp } from './mcp.mjs';
 import { readShop } from './reader.mjs';
+import { access, apps, challenge, consent, isOAuth, isOpen, oauth } from './oauth.mjs';
 import '../../public/wearabouts/js/tryprompt.js'; // the same rules as in the page: globalThis.GFTry
 
 const MICRO = 1e6; // money is counted in whole millionths of a dollar
@@ -117,9 +118,17 @@ async function person(req, env, ledger, path) {
       bill.micro += price; try { return T.answer(p, r); } catch (e) { throw new Fault(422, 'refused', e.message); }
     });
   }
+  // an AI app asks to see the closet, and the person answers on the page
+  const asks = env.OAUTH === true && /^\/v1\/oauth\/request\/([\w-]+)$/.exec(path);
+  if (asks && (req.method === 'GET' || req.method === 'POST')) {
+    const allow = req.method === 'POST' ? (await body(req, 1000)).allow : undefined; if (req.method === 'POST' && typeof allow !== 'boolean') throw new Fault(400, 'bad', 'The request could not be read.');
+    const d = await consent(env, ledger, me.id, asks[1], allow); if (!d) throw new Fault(404, 'bad', 'This request has expired or was already answered. Connect again from the app.'); return d;
+  }
+  const gone = env.OAUTH === true && /^\/v1\/connector\/apps\/([0-9a-f-]{36})$/.exec(path);
+  if (gone && req.method === 'DELETE') { if (!await ledger.endApp(me.id, gone[1])) throw new Fault(404, 'bad', 'There is no such app.'); return { ok: true }; }
   const closet = env.CLOSET.getByName(me.id);
   if (path === '/v1/connector') {
-    if (req.method === 'GET') return { connector: await ledger.connector(me.id) };
+    if (req.method === 'GET') return { connector: await ledger.connector(me.id), ...(env.OAUTH === true ? { apps: await apps(env, ledger, me.id) } : {}) };
     if (req.method === 'POST') { const key = newCode(); await ledger.setConnector(me.id, await sha(key)); return { key, url: `${new URL(req.url).origin}/mcp` }; }
     if (req.method === 'DELETE') { await ledger.setConnector(me.id, null); return { ok: true }; }
   }
@@ -151,18 +160,27 @@ export async function handle(req, env) {
   const origin = req.headers.get('origin'), ok = origin && (origin === new URL(req.url).origin || String(env.ORIGIN).split(/[\s,]+/).includes(origin));
   const head = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', vary: 'origin', ...(ok ? { 'access-control-allow-origin': origin } : {}) };
   const say = (d, status = 200) => Response.json(d, { status, headers: head });
+  const at = new URL(req.url).pathname;
+  // an AI app in any browser may ask how to sign in and get its tokens: no cookies are used there
+  if (env.OAUTH === true && isOpen(at)) {
+    const open = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'access-control-allow-origin': '*' };
+    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...open, 'access-control-allow-methods': 'GET, POST', 'access-control-allow-headers': 'authorization, content-type, mcp-protocol-version', 'access-control-max-age': '86400' } });
+    return oauth(req, env, env.LEDGER.getByName('all'), open);
+  }
   if (origin && !ok) return say({ error: { code: 'bad', message: 'This page may not use this server.' } }, 403);
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...head, 'access-control-allow-methods': 'GET, POST, PUT, DELETE', 'access-control-allow-headers': 'authorization, content-type, mcp-protocol-version, mcp-method, mcp-name', 'access-control-max-age': '86400' } });
   try {
     const path = new URL(req.url).pathname, ledger = env.LEDGER.getByName('all');
     if (path === '/health') { try { await ledger.who(''); return say({ ok: true }); } catch (e) { console.error(e?.stack ?? String(e)); return say({ ok: false }, 503); } }
+    if (isOAuth(path)) return await oauth(req, env, ledger, head);
     if (path.startsWith('/admin/')) return say(await admin(req, env, ledger, path));
     if (path === '/mcp' || path.startsWith('/mcp/')) { // /mcp with "Authorization: Bearer <key>", or /mcp/<key> for apps that take only an address
       if (req.method !== 'POST') return new Response(null, { status: 405, headers: { ...head, allow: 'POST' } });
-      const key = req.headers.get('authorization')?.replace(/^Bearer /i, '') || unescape(path.slice(5)), who = key ? await ledger.chat(await sha(key)) : null;
-      if (!who) return Response.json({ jsonrpc: '2.0', id: null, error: { code: -32001, message: 'Wrong or missing connector key. Make one in Wearabouts: menu, Backup and sync.' } }, { status: 401, headers: { ...head, 'www-authenticate': 'Bearer' } });
+      const sent = req.headers.get('authorization')?.replace(/^Bearer /i, ''), key = sent || unescape(path.slice(5)), origin = new URL(req.url).origin;
+      let who = key ? await ledger.chat(await sha(key)) : null; if (!who && sent && env.OAUTH === true) who = await access(env, ledger, origin, sent);
+      if (!who) return Response.json({ jsonrpc: '2.0', id: null, error: { code: -32001, message: env.OAUTH === true ? 'Sign in again, or make a connector key in Wearabouts: menu, Backup and sync.' : 'Wrong or missing connector key. Make one in Wearabouts: menu, Backup and sync.' } }, { status: 401, headers: { ...head, 'www-authenticate': env.OAUTH === true ? challenge(origin, !!sent) : 'Bearer' } });
       if (who.fast) throw new Fault(429, 'rate_limited', 'Too many requests. Wait a minute.');
-      const [status, out] = await mcp(req, await body(req, 2e5), { closet: env.CLOSET.getByName(who.id) }); return out ? say(out, status) : new Response(null, { status, headers: head });
+      const [status, out] = await mcp(req, await body(req, 2e5), { closet: env.CLOSET.getByName(who.id), card: env.CARD }); return out ? say(out, status) : new Response(null, { status, headers: head });
     }
     if (path.startsWith('/v1/')) return say(await person(req, env.MAX_MS ? Object.assign(Object.create(env), { UNTIL: AbortSignal.timeout(env.MAX_MS) }) : env, ledger, path));
     return say({ ok: true, name: 'Wearabouts server' });

@@ -55,7 +55,7 @@ export async function main({ root = path.resolve(path.dirname(fileURLToPath(impo
   const { version, files } = await finishWearabouts(out); // after the changes, so that the hashes are of the files as served
   // for links and for robots, not part of the app: the service worker does not keep these
   await copyFile(path.join(root, 'assets', 'projects', 'wearabouts', 'og.jpg'), path.join(out, 'og.jpg'));
-  await writeFile(path.join(out, 'robots.txt'), 'User-agent: *\nDisallow: /v1/\nDisallow: /admin/\nDisallow: /mcp\n');
+  await writeFile(path.join(out, 'robots.txt'), 'User-agent: *\nDisallow: /v1/\nDisallow: /admin/\nDisallow: /mcp\nDisallow: /oauth/\n');
   await writeFile(path.join(out, '404.html'), PAGE);
   return { site, version, files };
 }

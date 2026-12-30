@@ -10,13 +10,20 @@ Optional. It gives the people you invite AI answers and outfit pictures with one
 | Shop search | “Picked for you”: the AI searches the web with the tool of its provider. Each search counts as `SEARCH_PRICE`, a fixed amount that you set, because nobody knows before how many pages it reads. Empty: no search. |
 | Shop pages | Reads one product page or picture for a signed-in person, at most 60 a minute, to check the price and stock and to show the picture on the figure. Public https addresses only, under its own name, and a shop that says no is not read. |
 | MCP connector | Lets an AI chat such as Meta Muse or ChatGPT read the closet of a person and leave suggestions. Each person makes a key of their own in the app and can end it there. See [the app's README](../public/wearabouts/README.md#use-your-closet-in-an-ai-chat-mcp-connector). |
+| Sign-in for AI apps | ChatGPT, Claude, Muse and others can connect by signing in instead of with a key: the person gives the app the address `<site>/mcp` and allows it on the page. Only with the Postgres store (Vercel or Node), not on the Cloudflare Worker. See [below](#how-sign-in-works). |
 | Sync | One private store per person. You, the owner, can technically read it. |
 
 Also set a hard spending limit at the AI provider. This one counts with the prices that you enter.
 
+## How sign-in works
+
+The server is an OAuth 2.1 authorization server for its own `/mcp`. An app finds it from the 401 of `/mcp` (`/.well-known/oauth-protected-resource/mcp`, then `/.well-known/oauth-authorization-server`), registers itself at `/oauth/register`, and opens `/oauth/v1.0/authorize` with PKCE (S256). The server sends the person to the page (`/?connect=<id>`), where they see the name and host of the app and allow it or not. The app exchanges the code at `/oauth/token` for an access token (1 hour) and a refresh token (60 days, renewed with each use, a new one every time). The tokens work for `/mcp` only: they cannot spend money or read the account. Only hashes are stored. A refresh token or code that is used twice ends the connection, except for a repeat within a minute. The person can end each app on the page, and removing a person ends all of them.
+
+An app that shows cards (MCP Apps) also shows an idea from the `try_outfit` tool as a picture card (`public/wearabouts/card.html`).
+
 ## Set up on Vercel
 
-The app and this server on one address, with the data in Postgres. One project of the repository root: `vercel.json` builds the app (`scripts/vercel.mjs`) and sends `/v1/*`, `/admin/*`, `/mcp` and `/health` to `api/index.mjs`.
+The app and this server on one address, with the data in Postgres. One project of the repository root: `vercel.json` builds the app (`scripts/vercel.mjs`) and sends `/v1/*`, `/admin/*`, `/mcp`, `/health`, `/oauth/*` and `/.well-known/oauth-*` to `api/index.mjs`.
 
 ```sh
 npm install                                # in the root of the repository

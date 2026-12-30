@@ -171,3 +171,20 @@ label:has(+ input.sr:focus-visible), .ms .val[data-edit]:focus-visible, #sheet .
   .atlas button[aria-pressed="true"], button[aria-pressed="true"][style*="background"] { outline: 3px solid Highlight; outline-offset: 1px; z-index: 2; }
   :focus-visible, label:has(+ input.sr:focus-visible) { outline: 3px solid Highlight !important; outline-offset: 2px; }
 }
+
+/* js/connect.js: who asks to be connected, and the buttons under an outfit */
+.gfbox .gfwho { border: 1px solid rgba(0, 0, 0, 0.18); border-radius: 14px; padding: 12px 14px 2px; margin: 0 0 10px; overflow-wrap: anywhere; }
+.gfbox .gfwho.unknown { border: 2px solid #8a3b00; }
+.gfbox .gfname { font-size: 17px; font-weight: 600; }
+.gfbox .gfhost { font: 600 20px/1.3 var(--text); }
+.gfbox .gfwarn { color: #8a3b00; font-weight: 600; }
+.gfsees { margin: 0 0 10px; padding-left: 20px; }
+.gfsees li { margin: 4px 0 0; }
+.gfconnected li { padding: 8px 0; }
+.gfconnected li > span { display: block; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.gfconnected .m { display: block; }
+.gfask { margin: 14px 0 4px; padding-top: 10px; border-top: 1px solid rgba(0, 0, 0, 0.12); }
+.gfask .m { margin: 0 0 8px; color: var(--ink2); font-size: 13px; }
+.gfask .acts-row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 0; }
+.gfask textarea { width: 100%; box-sizing: border-box; font-size: 16px; margin: 0 0 8px; border: 1px solid rgba(0, 0, 0, 0.3); }
+@media (pointer: coarse) { .gfask .btn, .gfconnected .btn { min-height: 44px; } }

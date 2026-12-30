@@ -37,6 +37,7 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || !req.url.startsWith(self.registration.scope)) return;
   const path = req.url.split(/[?#]/)[0].slice(self.registration.scope.length) || 'index.html';
+  if (/^(v1\/|admin\/|oauth\/|\.well-known\/|(mcp|health)(\/|$))/.test(path)) return; // the server's own addresses are never answered with the page
   const key = Object.hasOwn(FILES, path) ? path : req.mode === 'navigate' && !path.includes('.') ? 'index.html' : '';
   if (!key) return;
   e.respondWith(caches.open(CACHE).then((c) => c.match(url(key))).then((hit) => hit || fetch(req)));

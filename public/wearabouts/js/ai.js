@@ -130,7 +130,7 @@
   const label = !cfg ? 'AI' : cfg.provider !== 'anthropic' ? P[cfg.provider].name : '', chat = (s) => s.replace(/\b([Aa]) Claude chat\b/g, '$1n AI chat').replace(/\bClaude chat\b/g, 'AI chat');
   /* nothing connected: "the AI", and "The AI" at the start of a sentence */
   const swap = (s) => { s = chat(s); if (!label) return s; if (cfg) return s.replace(RE, label); return s.replace(/\bClaude \(AI\)/g, 'Claude').replace(RE, (m, i) => (/(^|[.!?:“]\s*)$/.test(s.slice(0, i)) && !/: $/.test(s.slice(0, i)) ? 'The AI' : 'the AI')); };
-  const SKIP = '#agentbox,#bakbox,#picksbox,#shopopen,#hubopen,[data-gpt],#hubfold,pre,textarea,#shopmsg,#invite,#aibox,script,style', RE = /\bClaude\b(?! (?:chat|account|or ChatGPT)\b)/g;
+  const SKIP = '#agentbox,#bakbox,#connectbox,#picksbox,#shopopen,#hubopen,[data-gpt],#hubfold,pre,textarea,#shopmsg,#invite,#aibox,script,style', RE = /\bClaude\b(?! (?:chat|account|or ChatGPT)\b)/g;
   function words(root) {
     const fix = (n) => { if (n.nodeValue.includes('Claude') && !(n.parentElement && n.parentElement.closest(SKIP))) { const v = swap(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; } };
     if (root.nodeType === 3) return fix(root);
@@ -159,13 +159,14 @@
   }
 
   /* ---- the settings box ---- */
-  const CSS = '#aibox{width:min(460px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;border:0;border-radius:18px;padding:22px 24px;background:#fff;color:#000;font:400 14px/1.5 var(--text)}#aibox::backdrop{background:rgba(0,0,0,.45)}#aibox h2{font:400 34px/1 var(--display);text-transform:uppercase;letter-spacing:.02em;margin:0 0 8px}#aibox p{margin:0 0 10px}#aibox .field{border:1px solid rgba(0,0,0,.3);font-size:16px}#aibox .ck{display:flex;gap:8px;margin:14px 0 0}#aibox .m{color:var(--ink2);font-size:13px;margin-top:10px}#aibox a{color:inherit}#aisay{min-height:20px;margin:12px 0 0!important;font-weight:600}';
+  const CSS = '#aibox{width:min(460px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;border:0;border-radius:18px;padding:22px 24px;background:#fff;color:#000;font:400 14px/1.5 var(--text)}#aibox::backdrop{background:rgba(0,0,0,.45)}#aibox h2{font:400 34px/1 var(--display);text-transform:uppercase;letter-spacing:.02em;margin:0 0 8px}#aibox p{margin:0 0 10px}#aibox h3{font:600 15px/1.3 var(--text);margin:14px 0 4px}#aibox .field{border:1px solid rgba(0,0,0,.3);font-size:16px}#aibox .ck{display:flex;gap:8px;margin:14px 0 0}#aibox .m{color:var(--ink2);font-size:13px;margin-top:10px}#aibox a{color:inherit}#aisay{min-height:20px;margin:12px 0 0!important;font-weight:600}';
   function open(note) {
     let d = document.getElementById('aibox');
     if (d) d.remove();
     d = document.createElement('dialog'); d.id = 'aibox'; d.setAttribute('aria-labelledby', 'aih');
-    d.innerHTML = '<style>' + CSS + '</style><h2 id="aih">AI settings</h2><p>Connect an AI to search shops for you, answer questions about outfits and read photos. Everything else works without one.</p><p class="m">No key? <button type="button" class="link" data-agents>Let an AI agent work in here instead (MCP)</button></p>' +
-      '<div class="acts-row">' + (LOCAL ? '<button class="btn solid" type="button" id="aiplan">Continue with ChatGPT</button>' : '') + '<button class="btn' + (LOCAL ? '' : ' solid') + '" type="button" id="aior">Continue with OpenRouter</button></div><p class="m">' + (LOCAL ? 'ChatGPT: uses your Plus or Pro plan, no key and no extra bill. ' : '') + 'OpenRouter: one sign-in for GPT, Gemini, Claude and others. You pay OpenRouter for use, and you set the limit there.' + (LOCAL ? '' : ' To use your ChatGPT Plus or Pro plan, <a href="https://github.com/vskrch/vskrch.github.io/tree/main/local" target="_blank" rel="noopener">run Wearabouts on your computer</a>.') + '</p><details' + (cfg && cfg.provider !== 'chatgpt' || note ? ' open' : '') + '><summary>Use a key or another server</summary>' +
+    const home = window.GFServer.home();
+    d.innerHTML = '<style>' + CSS + '</style><h2 id="aih">AI settings</h2>' + (home ? '<h3>Use ChatGPT or Muse without a key</h3><p>There the AI works in its own chat, with this closet.</p><div class="acts-row"><button class="btn solid" type="button" id="aiconnect">Connect ChatGPT or Muse</button></div><h3>An AI inside this page</h3>' : '') + '<p>Connect an AI to search shops for you, answer questions about outfits and read photos. Everything else works without one.</p><p class="m">No key? <button type="button" class="link" data-agents>Let an AI agent work in here instead (MCP)</button></p>' +
+      '<div class="acts-row">' + (LOCAL ? '<button class="btn solid" type="button" id="aiplan">Continue with ChatGPT</button>' : '') + '<button class="btn' + (LOCAL || home ? '' : ' solid') + '" type="button" id="aior">Continue with OpenRouter</button></div><p class="m">' + (LOCAL ? 'ChatGPT: uses your Plus or Pro plan, no key and no extra bill. ' : '') + 'OpenRouter: one sign-in for GPT, Gemini, Claude and others. You pay OpenRouter for use, and you set the limit there.' + (LOCAL ? '' : ' To use your ChatGPT Plus or Pro plan, <a href="https://github.com/vskrch/vskrch.github.io/tree/main/local" target="_blank" rel="noopener">run Wearabouts on your computer</a>.') + '</p><details' + (cfg && cfg.provider !== 'chatgpt' || note ? ' open' : '') + '><summary>Use a key or another server</summary>' +
       '<form><label class="lab" for="aiprov">AI</label><select class="field" id="aiprov">' + Object.keys(P).filter((k) => k !== 'chatgpt').map((k) => '<option value="' + k + '">' + P[k].name + ' (' + P[k].by + ')</option>').join('') + '</select>' +
       '<div id="aiurlrow"><label class="lab" for="aiurl">Address</label><input class="field" id="aiurl" type="url" autocapitalize="off" spellcheck="false"></div>' +
       '<label class="lab" for="aikey">API key</label><input class="field" id="aikey" type="password" autocomplete="off" spellcheck="false"><p class="m" id="aikeys"></p>' +
@@ -189,6 +190,7 @@
     $('aikeep').checked = cfg ? cfg.keep : true; show(cfg); say(note);
     $('aiprov').onchange = () => show(cfg && cfg.provider === $('aiprov').value ? cfg : null);
     $('aiclose').onclick = () => d.close();
+    if (home) $('aiconnect').onclick = () => { d.close(); window.GoFigureBackup.open('connect'); };
     $('ailist').onclick = async () => { say('Asking for the list…'); try { const l = await models(now()); $('aimodels').replaceChildren(...l.map((id) => Object.assign(document.createElement('option'), { value: id }))); $('aimodel').value = ''; $('aimodel').focus(); say(l.length + ' models. Choose one in the Model box.'); } catch (e) { say(e.message); } };
     if (cfg) $('aioff').onclick = async () => { if (cfg.provider === 'chatgpt') { try { const r = await plan('logout', {}); if (r.note) alert(r.note); } catch (e) {} } forget(); location.reload(); };
     d.querySelector('form').onsubmit = async (ev) => {

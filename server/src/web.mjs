@@ -3,7 +3,8 @@
 /** The request with the address that was asked. vercel.json sends the server paths to /api/index with the path in ?__path=.
  *  Behind the host, the name and the protocol come from its forwarding headers. */
 export function asked(req) {
-  const url = new URL(req.url), path = url.searchParams.get('__path');
+  // an app may send a parameter named __path of its own: of several, the one that is a server path counts
+  const url = new URL(req.url), paths = url.searchParams.getAll('__path'), path = paths.find((p) => /^\/?(v1\/|admin\/|oauth\/|\.well-known\/oauth-|mcp(\/|$)|health$)/.test(p)) ?? paths[0];
   const first = (name) => req.headers.get(name)?.split(',')[0].trim();
   const host = first('x-forwarded-host') || first('host') || url.host, proto = first('x-forwarded-proto') || url.protocol.slice(0, -1);
   let at = url;

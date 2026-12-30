@@ -9,7 +9,7 @@ const no = (status, code, message) => Response.json({ error: { code, message } }
 export default {
   async fetch(request) {
     try {
-      const env = { ...process.env, ORIGIN: process.env.ORIGIN || 'https://vskrch.github.io', MAX_MS: 280000 };
+      const env = { ...process.env, ORIGIN: process.env.ORIGIN || 'https://vskrch.github.io', MAX_MS: 280000, NOW: undefined }; // NOW: the clock of the tests only
       if (!env.DATABASE_URL) return no(503, 'not_set_up', 'The server is not set up yet: DATABASE_URL is missing.');
       server ??= createServer({ env, connectionString: env.DATABASE_URL, max: 5, onPool: attachDatabasePool });
       return await inPieces(await server.fetch(asked(request)));

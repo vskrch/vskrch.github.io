@@ -144,23 +144,29 @@ You can then ask, for example: *"Look at my Wearabouts closet and the weather in
 
 It cannot delete anything, and it cannot spend your AI limit.
 
-**Set it up.** It needs a deployed [Wearabouts server](../../server/README.md), because an AI chat cannot reach into your browser.
+**Set it up.** It needs a deployed [Wearabouts server](../../server/README.md), because an AI chat cannot reach into your browser. You do not need an AI key.
 
 1. In Wearabouts, open the menu at the top right, then **Backup and sync**. Sign in with your code or invitation link and turn on sync.
-2. Press **Connect an AI app** and choose your app.
-3. Copy what is shown and follow the two or three steps. The key is shown only then, and it works like a password.
+2. Press **Connect an AI app**, choose your app, and paste the address (`https://your-site/mcp`) into it.
+3. The app opens Wearabouts, which says who asks and where you go back to. Press **Allow**.
 
-| App | What you copy |
+| App | Where the address goes |
 | --- | --- |
-| **Claude**, **ChatGPT** | One address that holds the key, for a custom connector without sign-in |
-| **Claude Code** | A `claude mcp add` command |
-| **Cursor** | The text for `mcp.json` |
-| **Muse** | A message to send, then the key when Muse asks for it |
-| **Other apps** | The address and the header `Authorization: Bearer <key>`, or the one address |
+| **ChatGPT** | A custom app (connector) with sign-in by OAuth. It needs developer mode in the settings on the web, and ChatGPT may ask before it saves something |
+| **Claude** | A custom connector |
+| **Muse** | A custom connector in muse.ai under Settings, Connectors, or a message that asks Muse to add it. Meta may change or limit this |
+| **Claude Code** | `claude mcp add --transport http wearabouts https://your-site/mcp`, then `/mcp` to sign in |
+| **Cursor** | `mcp.json`, with the address only |
 
-**Make a new key** stops the old one. **End the connector** stops the key at once. The names of the menus in other apps change.
+**What an app gets after Allow:** your clothes, measurements, skin colour, style and city, never photos. It can suggest outfits and add clothes and products, all with **Undo**, and it cannot delete anything. **Backup and sync, Connected apps** lists each app with its address and when it was last used; **End** stops it.
 
-The code is [`js/mcp.mjs`](js/mcp.mjs). It speaks protocol revision 2026-07-28 and the older ones back to 2025-03-26, and is tested with the official MCP clients. It has no OAuth sign-in yet, so an app that accepts only OAuth cannot use it, and it is not in the public directory of any AI app.
+ChatGPT, Claude and other apps that show cards draw the outfit as a card, where you can swap a piece and save it.
+
+**Ask ChatGPT, Ask Muse.** When no AI is connected in the page and sync is on, an answer in **Style me** has these two buttons. ChatGPT opens with your question; for Muse the question is copied and you paste it. The outfit that the chat saves appears in Wearabouts.
+
+**Apps that need a key.** Under **Other**, press **My app needs a key instead**. A key works like a password and is shown only once. **End the key** stops it. A server without sign-in (the Cloudflare one) offers only the key.
+
+The code is [`js/mcp.mjs`](js/mcp.mjs). It speaks protocol revision 2026-07-28 and the older ones back to 2025-03-26. It is not in the public directory of any AI app, and the names of the menus in other apps change.
 
 ## Privacy and safety
 
@@ -187,6 +193,7 @@ Plain HTML, CSS and JavaScript. No framework and no packages in the browser. The
 | `js/mcp.mjs`, `agents.js` | The tools for AI agents, and the page as their tool box (WebMCP) |
 | `js/days.js`, `week.js`, `wear.js` | Several days, packing, diary; the screens for them; search, wash and sharing |
 | `js/store.js`, `backup.js`, `merge.js`, `server.js` | Pictures in the browser, backup, joining two closets, sync |
+| `js/connect.js`, `card.html` | Allowing an AI app, “Ask ChatGPT” and “Ask Muse”; the outfit card shown inside an AI chat |
 | `sw.js`, `js/pwa.js` | Offline copy and updates |
 | [`local/`](../../local/) | Wearabouts on your computer, with your ChatGPT plan |
 | [`server/`](../../server/) | Optional server for Vercel or Cloudflare: shared AI, limits, sync, MCP connector |

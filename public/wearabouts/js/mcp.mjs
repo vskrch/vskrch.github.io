@@ -18,6 +18,11 @@ export const TOOLS = [
 
 TOOLS.push({ name: 'pick_for_me', title: 'Add to “Picked for you”', description: 'Puts real products that you found in online shops into the “Picked for you” page of the app, with the picture and the link to buy. The person tries them on their figure or photo, and puts them on the wish list or refuses them. Choose what goes with the clothes that get_closet shows, in their size. Send only products whose own page you opened in this chat. Never build or guess an address, a price or a picture.', inputSchema: { type: 'object', properties: { items: { type: 'array', minItems: 1, maxItems: 12, items: { type: 'object', properties: { name: str('Product name', 90), kind: { type: 'string', enum: KINDS, description: 'layer means a jacket or a coat' }, url: str('https address of the product page', 600), shop: str('Name of the shop', 40), price: { type: 'number' }, currency: str('ISO code, such as INR', 3), size: str('Size to try first', 24), size_note: str('One sentence from the size chart', 160), colour: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$', description: 'Main colour as #rrggbb' }, length: str('As in add_clothes', 10), sleeve: str('none, short, elbow or long', 10), image: str('https address of the product photo that you saw', 1200), why: str('Why it suits the person, at most 20 words', 160) }, required: ['name', 'kind', 'url'], additionalProperties: false } }, outfits: { type: 'array', maxItems: 5, items: { type: 'object', properties: { name: str('Short name'), items: { type: 'array', items: { type: 'integer' }, description: 'Positions in items, from 0' }, own: { type: 'array', items: { type: 'string', maxLength: 12 }, description: 'Ids from get_closet' } }, required: ['name', 'items'], additionalProperties: false } }, wish_list: { type: 'boolean', description: 'true: straight onto the wish list. Only when the person asked for it' } }, required: ['items'], additionalProperties: false }, annotations: KEEP });
 
+// For an AI chat on the internet only: where the figure is on screen, show_outfit does this. A chat that can show cards (MCP Apps) shows one
+const CARD = 'ui://wearabouts/outfit.html', CARD_TYPE = 'text/html;profile=mcp-app', CARD_META = { ui: { prefersBorder: true, csp: { connectDomains: [], resourceDomains: [] } } };
+const TRY = { name: 'try_outfit', title: 'Try an outfit', description: 'Shows an idea for an outfit made of the person’s own clothes, with other pieces to swap in. Nothing is saved: use save_outfit when the person likes it.', inputSchema: { type: 'object', properties: { name: str('Short name of the outfit'), occasion: str('What it is for', 160), item_ids: { type: 'array', items: { type: 'string', maxLength: 12 }, minItems: 1, maxItems: 9, description: 'Ids from get_closet' }, note: str('One or two sentences on why it suits', 300) }, required: ['name', 'item_ids'], additionalProperties: false }, annotations: { readOnlyHint: true, openWorldHint: false } };
+const HELP_TRY = ' Show an idea with try_outfit first, and save it with save_outfit when the person likes it.';
+
 // tools that need the open page: they act where the person sees it, and each one can be undone there
 export const LIVE = [
   { name: 'show_outfit', title: 'Show on the figure', description: 'Puts clothes that the person owns on the 3D figure on their screen, without saving anything.', inputSchema: { type: 'object', properties: { item_ids: { type: 'array', items: { type: 'string', maxLength: 12 }, minItems: 1, maxItems: 9, description: 'Ids from get_closet' } }, required: ['item_ids'], additionalProperties: false }, annotations: { ...KEEP, idempotentHint: true } },
@@ -48,9 +53,14 @@ export async function run(name, a, { closet, live, fetchImpl = (...x) => fetch(.
     return name === 'show_outfit' ? live.show(ids) : live.worn(ids, a.date == null ? '' : String(a.date));
   }
   const when = live ? 'It is on the screen now, and the person can undo it.' : 'It appears the next time that Wearabouts is open.';
-  if (name === 'save_outfit') {
+  if (name === 'save_outfit' || name === 'try_outfit') {
     const ids = [...new Set(Array.isArray(a.item_ids) ? a.item_ids.map(String) : [])], got = ids.map((id) => pieces.find((p) => p.id === id)), no = ids.filter((_, i) => !got[i]); if (!ids.length || ids.length > 9) throw new Say('Give 1 to 9 ids from get_closet.'); if (no.length) throw new Say(`These ids are not in the closet: ${no.map((x) => line(x, 12)).join(', ')}. Call get_closet.`);
     if (!got.some((p) => ['top', 'dress', 'layer'].includes(p.kind))) throw new Say('An outfit needs a top, a dress or a jacket.');
+    if (name === 'try_outfit') {
+      const piece = (p) => ({ id: p.id, name: line(p.name, 60), kind: p.kind, colour: p.colours?.[0]?.hex, sleeve: ['top', 'dress', 'layer'].includes(p.kind) ? p.sleeve : undefined, length: p.hem });
+      const free = pieces.filter((p) => p.status !== 'consider' && p.status !== 'storage' && p.wash !== true), choices = Object.fromEntries(KINDS.map((k) => [k, free.filter((p) => p.kind === k).slice(0, 12).map(piece)]).filter(([, list]) => list.length));
+      return { name: line(a.name, 60) || 'Outfit', occasion: line(a.occasion, 160), note: line(a.note, 300), items: got.map(piece), choices };
+    }
     const outfit = { name: line(a.name, 60) || 'Outfit', want: line(a.occasion, 160), ids }; if (!await closet.leave(JSON.stringify({ wearabouts: 1, outfit }))) throw new Say('The inbox is full. The person must open Wearabouts first.');
     return { saved: true, items: got.map((p) => p.name), note: when };
   }
@@ -75,13 +85,19 @@ export async function mcp(req, msg, env) {
   const p = msg.params ?? {}, asked = p._meta?.[`${META}protocolVersion`], head = req.headers.get('mcp-protocol-version'), modern = asked !== undefined || (head !== null && !LEGACY.includes(head));
   if (modern) {
     if (!head || head !== asked) return err(400, -32020, 'Header mismatch: MCP-Protocol-Version'); if (!MODERN.includes(asked)) return err(400, -32022, 'Unsupported protocol version', { supported: [...MODERN, ...LEGACY], requested: asked });
-    if (req.headers.get('mcp-method') !== msg.method) return err(400, -32020, 'Header mismatch: Mcp-Method'); if (msg.method === 'tools/call' && plain(req.headers.get('mcp-name')) !== p.name) return err(400, -32020, 'Header mismatch: Mcp-Name');
+    if (req.headers.get('mcp-method') !== msg.method) return err(400, -32020, 'Header mismatch: Mcp-Method'); const named = { 'tools/call': p.name, 'resources/read': p.uri }; if (Object.hasOwn(named, msg.method) && plain(req.headers.get('mcp-name')) !== named[msg.method]) return err(400, -32020, 'Header mismatch: Mcp-Name');
   }
   const ok = (r, cache) => [200, { jsonrpc: '2.0', id, result: modern ? { resultType: 'complete', ...r, ...(cache ? { ttlMs: 3600000, cacheScope: 'public' } : {}) } : r }];
-  if (msg.method === 'server/discover') return ok({ supportedVersions: [...MODERN, ...LEGACY], capabilities: { tools: {} }, instructions: HELP, _meta: { [`${META}serverInfo`]: INFO } }, true);
-  if (msg.method === 'initialize' && !modern) return ok({ protocolVersion: LEGACY.includes(p.protocolVersion) ? p.protocolVersion : LEGACY[0], capabilities: { tools: {} }, serverInfo: INFO, instructions: HELP });
+  // env.exec: the open page does the work. env.card: the HTML of the outfit card
+  const card = !env.exec && typeof env.card === 'string' && env.card ? env.card : null, help = env.exec ? HELP : HELP + HELP_TRY;
+  const capabilities = { tools: {}, ...(card ? { resources: {}, extensions: { [`${META}ui`]: {} } } : {}) };
+  if (msg.method === 'server/discover') return ok({ supportedVersions: [...MODERN, ...LEGACY], capabilities, instructions: help, _meta: { [`${META}serverInfo`]: INFO } }, true);
+  if (msg.method === 'initialize' && !modern) return ok({ protocolVersion: LEGACY.includes(p.protocolVersion) ? p.protocolVersion : LEGACY[0], capabilities, serverInfo: INFO, instructions: help });
   if (msg.method === 'ping' && !modern) return ok({});
-  const tools = env.exec ? [...TOOLS, ...LIVE] : TOOLS; // env.exec: the open page does the work
+  const tools = env.exec ? [...TOOLS, ...LIVE] : [...TOOLS, card ? { ...TRY, _meta: { ui: { resourceUri: CARD }, 'openai/outputTemplate': CARD } } : TRY];
+  if (card && msg.method === 'resources/list') return ok({ resources: [{ uri: CARD, name: 'outfit', title: 'Outfit card', mimeType: CARD_TYPE, _meta: CARD_META }] }, true);
+  if (card && msg.method === 'resources/templates/list') return ok({ resourceTemplates: [] }, true);
+  if (card && msg.method === 'resources/read') return p.uri === CARD ? ok({ contents: [{ uri: CARD, mimeType: CARD_TYPE, text: card, _meta: CARD_META }] }, true) : err(200, modern ? -32602 : -32002, 'Resource not found');
   if (msg.method === 'tools/list') return ok({ tools }, true);
   if (msg.method === 'tools/call') {
     if (!tools.some((t) => t.name === p.name)) return err(modern ? 400 : 200, -32602, `Unknown tool: ${line(p.name, 60)}`);

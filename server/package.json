@@ -5,10 +5,11 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "test": "node --test --test-timeout=90000 test/server.test.mjs test/postgres.test.mjs",
+    "test": "node --test --test-timeout=90000 test/server.test.mjs test/postgres.test.mjs test/oauth.test.mjs test/limits.test.mjs",
     "people": "node admin.mjs"
   },
   "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "embedded-postgres": "17.12.0-beta.19",
     "pg": "^8.23.1",
     "wrangler": "^4.0.0"
