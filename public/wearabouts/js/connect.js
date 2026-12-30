@@ -31,23 +31,26 @@
     d.addEventListener('close', () => { held = ''; drop(); }); // closed is not answered, and it is not asked again
     const path = '/v1/oauth/request/' + encodeURIComponent(id);
     const gone = () => { held = ''; drop(); say(''); box.replaceChildren(el('p', { textContent: 'This request has expired or was already answered. Go back to your AI app and start the connection again.' })); };
-    const signIn = (why) => {
+    const signIn = (why, back) => {
       const form = el('div', {}); box.replaceChildren(form);
-      window.GoFigureBackup.signIn(d, form, say, show, (why ? why + ' ' : '') + 'An AI app wants to use your closet. Sign in first; then you can answer. You need your access code or your invitation link.');
-      const other = form.querySelector('[data-other]'); if (other) other.remove(); // the request is on this server
-      form.querySelector('#bakcode').focus();
+      window.GoFigureBackup.signIn(d, form, say, show, { goal: (why ? why + ' ' : '') + 'An AI app wants to use your closet. Sign in first. Then you can answer.', here: true, focus: true, back, code: !!back }); // here: the request is on this server
     };
     async function show() {
       if (!d.isConnected) return; say('');
-      const c = S().load(); if (!c || c.url !== home) return signIn();
+      let c = S().load(); const none = !c || c.url !== home || S().ended();
       box.replaceChildren(el('p', { textContent: 'Looking up who asks…' }));
-      let info; try { info = await S().call(path); } catch (e) {
-        if (!d.isConnected) return; if (e.status === 404) return gone(); if (e.status === 401) return signIn('This access code is no longer valid.');
+      const fresh = none && await S().starts(); // no code, and this server gives own copies: the question comes at once
+      if (!d.isConnected) return; c = S().load();
+      if (none && !fresh) return signIn(c && c.url === home && S().ended() ? S().ENDED : S().gone() ? S().GONE : '');
+      let info; try { info = await (fresh ? S().call('/v1/ask/' + encodeURIComponent(id), { creds: { url: home } }) : S().call(path)); } catch (e) {
+        if (!d.isConnected) return; if (e.status === 404) return gone(); if (e.gone) return show(); if (e.status === 401 && !fresh) return signIn(S().ended() ? S().ENDED : 'This access code is no longer valid.');
         box.replaceChildren(el('p', { textContent: e.message }), el('div', { className: 'acts-row' }, button('Try again', 'solid', show))); return;
       }
-      if (d.isConnected) ask(info, !c.sync);
+      if (d.isConnected) ask(info, !fresh && !c.sync, fresh);
     }
-    function ask(info, unsynced) {
+    /* fresh: there is no account yet. Allow makes one, and Don't allow makes none */
+    function ask(info, unsynced, fresh) {
+      let made = ''; // the code of the account that this question made
       const who = info.known || '“' + (info.client || 'An app without a name') + '”', host = String(info.host || '');
       const bold = (before, b, after) => el('p', {}, before, el('b', { textContent: b }), after || '');
       const head = el('div', { className: 'gfwho' + (info.known ? '' : ' unknown') }, el('p', { className: 'gfname', textContent: who + ' asks to use your closet.' }));
@@ -58,19 +61,48 @@
       yes.dataset.allow = ''; no.dataset.deny = '';
       box.replaceChildren(head, list);
       if (unsynced) box.append(el('p', { className: 'gfgap', textContent: 'The AI app sees the copy of your closet on the server, and sync is off. Turning it on keeps your profile and the pictures of your clothes on ' + new URL(home).host + ', where the person who runs it can read them.' }));
+      const was = fresh ? S().load() : null;
+      if (fresh) box.append(el('p', { textContent: 'To answer, the AI app needs a copy of your closet on ' + new URL(home).host + '. ' + S().HOLDS + (was && was.url !== home ? ' This device then stops syncing with ' + new URL(was.url).host + '.' : '') }));
       box.append(el('div', { className: 'acts-row' }, yes, no));
+      if (fresh) { const own = button('I have a code or an invitation link', '', () => { say(''); signIn('', show); }); own.className = 'link gftap'; own.dataset.code = ''; box.append(el('p', {}, own)); }
+      /* nothing was allowed, so the account that was made for it goes again. When the server cannot be reached, it is kept with sync off, to be deleted or used later */
+      async function remove() {
+        const c = S().load(); if (!c || c.code !== made) return true;
+        try { const r = await S().call('/v1/connector'); if (r.connector || (r.apps && r.apps.length)) { made = ''; return true; } } catch (e) { if (e.gone) { made = ''; if (was) S().save(was); return true; } /* else the next step says it */ } // another tab connected an app to it meanwhile
+        try { await S().call('/v1/me', { method: 'DELETE' }); } catch (e) { if (!e.gone) { S().save(Object.assign(S().load() || c, { sync: false })); return false; } }
+        S().forget(); made = ''; if (was) S().save(was); return true;
+      }
+      /* -> true when the copy is there and synced. One tab at a time: another one waits, and then finds the account */
+      async function copy() {
+        let c; try { c = await S().start(true); } catch (e) { say(e.message); return false; }
+        if (c.made) made = c.code;
+        say('Syncing your closet…');
+        const done = await window.GFSync.done(60000), now = S().load();
+        if (done && d.open && now && now.code === c.code) return true;
+        const why = window.GFSync.state.err, removed = await remove();
+        say('Your closet was not synced' + (why ? ': ' + why : '.') + ' Nothing was allowed. ' + (removed ? 'Try again.' : 'The copy on the server could not be removed: delete it in Backup and sync.'));
+        return false;
+      }
       async function answer(allow) {
         const busy = (on) => { yes.disabled = no.disabled = on; };
         busy(true); say('');
+        if (fresh && allow) {
+          say('Making the copy of your closet…');
+          const ok = await (navigator.locks ? navigator.locks.request('wearabouts-allow', copy) : copy());
+          if (!d.open) return; if (!ok) { busy(false); yes.focus(); return; }
+        } else if (fresh) await remove();
         if (allow && unsynced) {
           const code = S().load().code, undo = () => { const c = S().load(); if (c && c.code === code) S().save(Object.assign(c, { sync: false })); }; // nothing was allowed, so sync is off again
           S().save(Object.assign(S().load(), { sync: true })); say('Syncing your closet…');
           const done = await window.GFSync.done(60000); if (!done || !d.open) undo();
+          if (!done && S().ended()) return signIn(S().ENDED);
           if (!done) { busy(false); const why = window.GFSync.state.err; say('Your closet was not synced' + (why ? ': ' + why : '.') + ' Nothing was allowed. Try again.'); yes.focus(); return; }
           unsynced = false;
         }
         if (!d.open) return; // closed while it ran
-        let to; try { to = (await S().call(path, { body: { allow } })).redirect; } catch (e) { busy(false); if (e.status === 404) return gone(); say(e.message); return; }
+        /* without an account, the only answer is no */
+        const send = fresh && !allow ? S().call('/v1/ask/' + encodeURIComponent(id), { creds: { url: home }, body: { allow } }) : S().call(path, { body: { allow } });
+        let to; try { to = (await send).redirect; } catch (e) { busy(false); if (e.status === 404) { const left = fresh && !(await remove()); gone(); if (left) say('Nothing was allowed, but the copy on the server could not be removed: delete it in Backup and sync.'); return; } if (e.gone) return show(); say(e.message); return; }
         held = ''; drop();
         if (!safeRedirect(to)) { say('The address to go back to is not safe, so the page did not open it. Start again in your AI app.'); return; }
         say('Going back to ' + host + '…'); location.assign(to);
@@ -85,7 +117,7 @@
   const LAST = 'wearabouts-askai', EVERY = 15000, LIMIT = 600000;
   let wait = null, timer = 0, fallback = null; // wait: { ai, until, copied }
   const last = () => { try { return localStorage.getItem(LAST) === 'muse' ? 'muse' : 'chatgpt'; } catch (e) { return 'chatgpt'; } };
-  const can = () => { const c = S() && S().load(); return !!(c && c.sync) && !window.claude; }; // an AI that is connected here answers itself
+  const can = () => { const c = S() && S().load(); return !!(c && c.sync) && !S().ended() && !window.claude; }; // an AI that is connected here answers itself
   const esc = (s) => String(s).replace(/[&<>"]/g, (x) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[x]));
   function inner() {
     let h = '';
@@ -111,6 +143,7 @@
     const tab = window.open('', '_blank');
     if (tab) { try { tab.opener = null; tab.document.title = 'Opening ' + AI[ai]; tab.document.body.textContent = 'Syncing your closet…'; } catch (e) {} }
     const copied = copy ? await copy : false, synced = await window.GFSync.done(4000);
+    if (S().gone()) { if (tab && tab.close) tab.close(); stop(); window.GoFigureBackup.open(); return; } // the copy is gone: say so here, not in the AI chat
     if (tab) tab.location.replace(url);
     const notes = []; if (!tab) notes.push('The browser did not open a new tab.'); if (ai === 'muse' && !copied) notes.push('The browser did not allow copying. Copy this text and paste it in Muse.'); if (!synced) notes.push('The closet could not be synced just now, so ' + AI[ai] + ' may see an older copy.');
     fallback = notes.length ? { ai, url, say: notes.join(' '), text: ai === 'muse' && !copied ? prompt : '' } : null;

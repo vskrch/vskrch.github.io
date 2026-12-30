@@ -9,6 +9,12 @@
       "includeFiles": "public/wearabouts/card.html"
     }
   },
+  "crons": [
+    {
+      "path": "/v1/sweep",
+      "schedule": "0 3 * * *"
+    }
+  ],
   "rewrites": [
     {
       "source": "/:p(v1/.*|admin/.*|mcp|mcp/.*|health|oauth/.*|\\.well-known/oauth-protected-resource.*|\\.well-known/oauth-authorization-server.*)",

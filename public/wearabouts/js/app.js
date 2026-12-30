@@ -2900,9 +2900,9 @@
       '<p>' + (sentLog.length ? 'The last ' + (sentLog.length === 1 ? 'request' : sentLog.length + ' requests') + ' from this browser, the newest first. Press one to read its text.' : 'Nothing was sent from this browser.') + ' The page keeps the text of 20 requests, in this browser only. It does not keep photos.</p>' + list + '</div>'; $('closesheet').focus();
   }
   function wipeSheet() {
-    const s = $('sheet'); about.from = $('whobtn'); s.hidden = false; s.dataset.kind = 'wipe';
+    const s = $('sheet'); about.from = $('whobtn'); s.hidden = false; s.dataset.kind = 'wipe'; const kept = window.GFServer.load(), own = kept && kept.own ? kept : null;
     s.innerHTML = '<div class="panel" role="dialog" aria-modal="true" aria-label="Delete everything">' + sheetHead('Delete everything') +
-      '<p>This deletes your skin colour and diary, your measurements, your clothes and their pictures, your style, your answers, the kept outfits, the diary, your trips, what was picked for you, the list of what was sent, and your AI key. It deletes them in this browser' + (cap.ref ? ' and in your Claude account. Your account keeps only the time of this deletion: with it, your other browsers delete their copy too' : '') + '.</p><p>Messages in a Claude chat stay in that chat. You delete them there.</p>' + (seeded ? '<p>A profile is written into this copy of the page. The page starts with that profile again the next time it opens.</p>' : '') + '<p>You cannot undo this.</p>' +
+      '<p>This deletes your skin colour and diary, your measurements, your clothes and their pictures, your style, your answers, the kept outfits, the diary, your trips, what was picked for you, the list of what was sent, and your AI key. It deletes them in this browser' + (own ? ', and the copy of your closet on ' + esc(new URL(own.url).host) + ', which disconnects your AI apps and your other devices from it' : '') + (cap.ref ? ' and in your Claude account. Your account keeps only the time of this deletion: with it, your other browsers delete their copy too' : '') + '.</p><p>Messages in a Claude chat stay in that chat. You delete them there.</p>' + (seeded ? '<p>A profile is written into this copy of the page. The page starts with that profile again the next time it opens.</p>' : '') + '<p>You cannot undo this.</p>' +
       '<p class="kvact"><button class="btn solid" data-wipeyes>Delete everything</button> <button class="btn" data-wipeno>Keep everything</button></p></div>'; $('closesheet').focus();
   }
   /* what this browser holds, and what the page has in its memory */
@@ -2917,7 +2917,9 @@
   }
   async function wipe() {
     const t0 = Date.now(), col = cap.col, st = cap.acct, far = window.GFServer.load();
-    let farErr = ''; if (far) { try { await window.GFServer.call('/v1/closet', { method: 'DELETE' }); } catch (e) { farErr = ' The copy on ' + new URL(far.url).host + ' was not deleted: ' + e.message + ' Sign in there again and repeat it.'; } window.GFServer.forget(); }
+    /* a copy of one's own goes altogether. When that fails the code is kept, with sync off, so that it can be deleted later */
+    let farErr = ''; if (far) { let keep = false; try { await window.GFServer.call(far.own ? '/v1/me' : '/v1/closet', { method: 'DELETE' }); } catch (e) { if (!(far.own ? e.gone : e.status === 401 && window.GFServer.ended())) { keep = !!far.own; farErr = ' The copy on ' + new URL(far.url).host + ' was not deleted: ' + e.message + (keep ? ' Delete it in Backup and sync.' : ' Sign in there again and repeat it.'); } } if (keep) window.GFServer.save(Object.assign(far, { sync: false })); else window.GFServer.forget(); }
+    else window.GFServer.forget();
     wipeLocal();
     /* the account: the record of the profile is replaced by the time of this deletion, the two other records are deleted */
     let acct = true; if (col) { try { await col.doc('styler-booth').set({ v: 3, wiped: t0 }); } catch (e) { acct = false; } for (const n of ['styler', 'styler-inbox']) { try { await col.doc(n).delete(); } catch (e) { acct = false; } } }

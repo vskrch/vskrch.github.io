@@ -4,14 +4,14 @@
 
 Wearabouts is a free web app that dresses a 3D figure in the clothes you own. It reads the real forecast, picks an outfit from your closet, and shows it on a figure with your measurements, your skin colour and, if you like, your face. It installs like an app, works offline, and needs no account.
 
-**Open it: https://wearabouts-app.vercel.app** (with sync and the MCP connector, by invitation) or https://vskrch.github.io/wearabouts/ (Chrome recommended)
+**Open it: https://wearabouts-app.vercel.app** (with sync and the MCP connector for your own AI app: no code and no account) or https://vskrch.github.io/wearabouts/ (Chrome recommended)
 
 ![The closet screen with an outfit on the 3D figure](../../assets/projects/wearabouts/cover.webp)
 
 | | |
 | --- | --- |
 | Cost | Free. An AI is optional, and you connect your own |
-| Account | None |
+| Account | None needed, also for sync and your own AI app. The shared AI of a server needs an invitation, or a 24-hour code by email where offered |
 | Your data | In your browser, unless you turn on sync or ask an AI. [Privacy](privacy.html) |
 | Works without AI | Yes: outfits, forecast, closet, colour and fit advice |
 | Licence | MIT for everything added here. The original work belongs to its author. [Credits](NOTICE.txt) |
@@ -93,7 +93,7 @@ Connect an AI, and it goes shopping for you, on any site you name.
 ### Backup, sync and offline
 
 - Save everything to one file and restore it, or add only its clothes. Your AI key and your face are never in it.
-- Optional sync between devices, with a small [server](../../server/) that you or a friend runs. Sign in under **Backup and sync** with your access code or your invitation link, then turn sync on: it is off until you do. Where the website is also the server, only the code is asked. Changes from two devices are joined, not overwritten.
+- Optional sync between devices, with a small [server](../../server/); it is off until you turn it on. Where the website is also the server, press **Turn on sync** under **Backup and sync**: no code, no account. The copy on the server is deleted after 30 days without use. **Use on another device** gives you a private link for the other device; it works like a password. With an access code or an invitation link, sign in with that instead, then turn sync on. Changes from two devices are joined, not overwritten.
 - After the first visit it opens without a connection. A new version is installed whole or not at all.
 - **Delete everything** removes it all, on the server too.
 
@@ -146,9 +146,10 @@ It cannot delete anything, and it cannot spend your AI limit.
 
 **Set it up.** It needs a deployed [Wearabouts server](../../server/README.md), because an AI chat cannot reach into your browser. You do not need an AI key.
 
-1. In Wearabouts, open the menu at the top right, then **Backup and sync**. Sign in with your code or invitation link and turn on sync.
-2. Press **Connect an AI app**, choose your app, and paste the address (`https://your-site/mcp`) into it.
-3. The app opens Wearabouts, which says who asks and where you go back to. Press **Allow**.
+1. In Wearabouts, open the menu at the top right, then **Backup and sync**. Press **Connect an AI app**, choose your app, and paste the address (`https://your-site/mcp`) into it. No code and no account.
+2. The app opens Wearabouts, which says who asks and where you go back to. Press **Allow**.
+
+On Allow, a copy of your closet (profile and pictures of your clothes) goes to the server and sync is turned on. The person who runs the server can read it. It is deleted after 30 days without use, or when you choose **Delete everything**. If you have an access code or an invitation link, you can sign in with that first. A server that does not offer copies without a code asks for one.
 
 | App | Where the address goes |
 | --- | --- |
@@ -164,7 +165,7 @@ ChatGPT, Claude and other apps that show cards draw the outfit as a card, where 
 
 **Ask ChatGPT, Ask Muse.** When no AI is connected in the page and sync is on, an answer in **Style me** has these two buttons. ChatGPT opens with your question; for Muse the question is copied and you paste it. The outfit that the chat saves appears in Wearabouts.
 
-**Apps that need a key.** Under **Other**, press **My app needs a key instead**. A key works like a password and is shown only once. **End the key** stops it. A server without sign-in (the Cloudflare one) offers only the key.
+**Apps that need a key.** Under **Other**, press **My app needs a key instead**; without a code, this first copies your closet to the server, as above. A key works like a password and is shown only once. **End the key** stops it. A server without sign-in (the Cloudflare one) offers only the key.
 
 The code is [`js/mcp.mjs`](js/mcp.mjs). It speaks protocol revision 2026-07-28 and the older ones back to 2025-03-26. It is not in the public directory of any AI app, and the names of the menus in other apps change.
 

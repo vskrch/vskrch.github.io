@@ -26,7 +26,7 @@
 
   function load() {
     for (const st of ['sessionStorage', 'localStorage']) {
-      try { const c = JSON.parse(window[st].getItem(KEY) || 'null'); if (c && c.provider === 'shared') { const s = window.GFServer && window.GFServer.load(); if (s) return { provider: 'shared', model: 'server', key: s.code, url: s.url, keep: true }; continue; }
+      try { const c = JSON.parse(window[st].getItem(KEY) || 'null'); if (c && c.provider === 'shared') { const s = window.GFServer && window.GFServer.load(); if (s && !s.own) return { provider: 'shared', model: 'server', key: s.code, url: s.url, keep: true }; continue; }
         if (c && c.provider === 'chatgpt') { if (LOCAL) return { provider: 'chatgpt', model: c.model || 'auto', keep: true }; continue; }
         if (c && P[c.provider] && c.model && (c.key || c.provider === 'custom')) return Object.assign({ keep: st === 'localStorage' }, c); } catch (e) {}
     }
@@ -179,7 +179,7 @@
     const $ = (i) => d.querySelector('#' + i), say = (t) => { $('aisay').textContent = t || ''; if (t) $('aisay').scrollIntoView({ block: 'nearest' }); };
     const now = () => ({ provider: $('aiprov').value, key: trim($('aikey').value), model: trim($('aimodel').value), url: trim($('aiurl').value), keep: $('aikeep').checked });
     const show = (c) => {
-      const p = P[$('aiprov').value]; const sh = $('aiprov').value === 'shared', sv = window.GFServer.load(); $('aiurlrow').hidden = $('aiprov').value !== 'custom' && !sh; $('aimodrow').hidden = $('ailist').hidden = sh; d.querySelector('label[for=aikey]').textContent = sh ? 'Access code' : 'API key'; d.querySelector('label[for=aikeep]').hidden = sh;
+      const p = P[$('aiprov').value]; const sh = $('aiprov').value === 'shared', kept = window.GFServer.load(), sv = kept && !kept.own ? kept : null; $('aiurlrow').hidden = $('aiprov').value !== 'custom' && !sh; $('aimodrow').hidden = $('ailist').hidden = sh; d.querySelector('label[for=aikey]').textContent = sh ? 'Access code' : 'API key'; d.querySelector('label[for=aikeep]').hidden = sh;
       $('aiurl').value = sh ? (sv ? sv.url : window.GFServer.home()) : (c && c.url) || P.custom.url; $('aikey').value = sh ? (sv ? sv.code : '') : (c && c.key) || ''; $('aimodel').value = (c && c.model) || p.model; $('aimodels').innerHTML = '';
       $('aikeys').innerHTML = p.keys ? '<a href="' + p.keys + '" target="_blank" rel="noopener">Get a key</a>' : sh ? 'The person who runs the server gives you the address and the code. You need no key of your own.' : 'Leave empty if the server needs none. For Ollama, start it with OLLAMA_ORIGINS=' + location.origin;
       say('');

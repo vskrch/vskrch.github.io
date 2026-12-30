@@ -12,7 +12,7 @@
 <main>
 <p><a href="./">Back to Wearabouts</a></p>
 <h1>Privacy</h1>
-<p>Wearabouts has no account, no advertising, no analytics and no cookies. What you enter stays in your browser, except in the cases in this table.</p>
+<p>Wearabouts needs no account and has no advertising, no analytics and no cookies. What you enter stays in your browser, except in the cases in this table.</p>
 <table>
 <tr><th>When</th><th>What leaves your device</th><th>Who gets it</th></tr>
 <tr><td>You open the app</td><td>Your IP address, as with every website</td><td>GitHub Pages, which hosts it</td></tr>
@@ -26,14 +26,35 @@
 <tr><td>You add a product by its link</td><td>Nothing, without an AI or a server. The link is saved in this browser. With a Wearabouts server, or the version on your computer, the link goes there to read the product’s page. A connected AI that can search gets the link and opens the page</td><td>That server or the AI service that you chose, and the shop</td></tr>
 <tr><td>You turn on “AI agents”</td><td>Your clothes, measurements, skin colour, style and city, when the agent asks for them. No photos</td><td>The AI agent of your browser or computer, and the company that runs it</td></tr>
 <tr><td>You make a connector for an AI chat</td><td>Your list of clothes, measurements, skin colour, style and city, when that chat asks for them. No photos</td><td>The AI app that you gave the key to</td></tr>
-<tr><td>You press “Allow” when an AI app, such as ChatGPT, Claude or Muse, asks to use your closet (sign-in)</td><td>Your list of clothes, measurements, skin colour, style and city, when the app asks for them. No photos. The app cannot delete anything, and it can add things that you can undo. End it under Backup and sync, Connected apps. The server keeps the name of the app, the address it goes back to, when you allowed it and when it last used it</td><td>The AI app that you allowed, and the company that runs it</td></tr>
+<tr><td>You press “Allow” when an AI app, such as ChatGPT, Claude or Muse, asks to use your closet (sign-in)</td><td>If you have no code, first a copy of your closet (your profile and the pictures of your clothes) goes to the Wearabouts server, and sync is turned on. See “A copy on the server without a code” below. The app gets your list of clothes, measurements, skin colour, style and city, when it asks for them. No photos. The app cannot delete anything, and it can add things that you can undo. End it under Backup and sync, Connected apps. The server keeps the name of the app, the address it goes back to, when you allowed it and when it last used it</td><td>The AI app that you allowed, and the company that runs it. The copy: the person who runs the server, who can read it</td></tr>
+<tr><td>You press “Turn on sync” without a code, or ask for a key for an AI app without one</td><td>Your profile and the pictures of your clothes. See “A copy on the server without a code” below</td><td>The person who runs the server, who can read them</td></tr>
 <tr><td>You press “Ask ChatGPT” or “Ask Muse”</td><td>The words that you asked with. For ChatGPT they are in the address that opens; for Muse they are copied, and you paste them</td><td>OpenAI or Meta</td></tr>
+<tr><td>You ask for a code by email (“Email me a code”, on servers that offer it)</td><td>Your email address, and your IP address as with every request</td><td>The server, which sends the address on to its mail service to deliver the message, and then forgets it. See “A code by email” below</td></tr>
 <tr><td>You sign in to a Wearabouts server with a code</td><td>Your AI questions and photos go through it. With sync on, also your profile and the pictures of your clothes</td><td>The person who runs that server, who can read them</td></tr>
 </table>
+<h2>A copy on the server without a code</h2>
+<p>Allow, and Turn on sync, make a copy of your closet on the server of the website (wearabouts-app.vercel.app for the public one). You give no name, email address or password. The page gets a code of its own and keeps it in this browser.</p>
+<ul>
+<li><strong>What is stored:</strong> your profile (such as your measurements, skin colour, style, city and list of clothes), the pictures of your clothes, what a connected AI app leaves for you, the names and addresses of the apps that you allowed and when, and scrambled forms (hashes) of the code, keys and tokens. The face that you put on the figure is not sent.</li>
+<li><strong>Who can read it:</strong> the person who runs the server. Its hosting and database providers hold it for them. AI apps that you allowed get what the table above says.</li>
+<li><strong>Your IP address:</strong> to limit how often copies are made and the Allow question is asked, the server keeps a scrambled form (a keyed hash) of it and the time. It counts for at most 24 hours and is removed at a clean-up.</li>
+<li><strong>How long:</strong> 30 days after you, your devices or your AI apps last used it, the code, keys and apps stop working. The rows are removed at the next clean-up, which runs once a day and whenever someone makes a new copy, so at most about a day later. The database provider may keep backups for a while by its own rules.</li>
+<li><strong>Delete it at any time</strong> with “Delete the server copy” under Backup and sync (your closet stays on your device) or with “Delete everything”. Your AI apps and other devices are then disconnected.</li>
+<li><strong>Another device:</strong> the private link from “Use on another device” works like a password. Whoever has it can read, change and delete the copy.</li>
+</ul>
+<h2>A code by email</h2>
+<p>The code works for 24 hours from when you asked for it. You need no password, and the server makes a temporary guest for the code, without your name or address.</p>
+<ul>
+<li><strong>Your email address</strong> is used to send you the message. The Wearabouts server does not write it into its database or its logs. The mail service that sends the message, and your own mail provider, keep records by their own rules. If the person who runs the server sends from an ordinary mailbox such as Gmail, a copy of the message, with your address and the code, can stay in its “Sent” folder.</li>
+<li><strong>To limit how many codes are asked for</strong>, the server keeps a scrambled form (a keyed hash) of your address and of your IP address, and the time. It counts them for 24 hours and then removes them.</li>
+<li><strong>After 24 hours</strong> the code, connector keys and connected AI apps stop working. The guest and the copy of your closet on the server are removed at the next clean-up, which runs once a day and whenever someone asks for a new code, so at most about a day later. The database provider may keep backups for a while by its own rules.</li>
+<li>If the guest could use the shared AI, the amount spent stays until the month is over, with a random number and nothing about you.</li>
+<li>Your closet on your own device is not touched.</li>
+</ul>
 <h2>What stays on your device</h2>
 <p>Your measurements, skin colour, clothes, outfits and settings. The face that you put on the figure is also in no backup file and in no sync. Your weight is used once and not kept. An AI key is kept unencrypted in your browser and is sent only to its own service.</p>
 <h2>See it and delete it</h2>
-<p>The menu at the top right shows what the app knows about you and the last 20 messages that it sent. “Delete everything” removes all of it from this browser, and from the server if you use sync. What an AI service has received follows the rules of that service.</p>
+<p>The menu at the top right shows what the app knows about you and the last 20 messages that it sent. “Delete everything” removes all of it from this browser, and from the server if you use sync. A copy that was made without a code is deleted from the server entirely. What an AI service has received follows the rules of that service.</p>
 <h2>Children</h2>
 <p>“My photo” and your own face on the figure are for adults only.</p>
 <h2>Questions</h2>

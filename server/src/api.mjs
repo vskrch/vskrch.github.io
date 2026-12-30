@@ -2,7 +2,8 @@
 // env holds the settings, and the two stores: LEDGER (the people and the money) and CLOSET (the profile and the pictures of one person).
 import { mcp } from './mcp.mjs';
 import { readShop } from './reader.mjs';
-import { access, apps, challenge, consent, isOAuth, isOpen, oauth } from './oauth.mjs';
+import { access, apps, challenge, clock, consent, isOAuth, isOpen, oauth } from './oauth.mjs';
+import { address, byIp, guestCode, guestId, HOURS, LASTS, letter, limits } from './signup.mjs';
 import '../../public/wearabouts/js/tryprompt.js'; // the same rules as in the page: globalThis.GFTry
 
 const MICRO = 1e6; // money is counted in whole millionths of a dollar
@@ -45,7 +46,7 @@ async function complete(env, text, pics) {
 const most = (env, text, pics) => new TextEncoder().encode(text).length * usd(env.PRICE_IN, 'PRICE_IN') + pics * PIC_TOKENS * usd(env.PRICE_IN, 'PRICE_IN') + MAX_OUT * usd(env.PRICE_OUT, 'PRICE_OUT');
 
 async function paid(env, ledger, me, micro, work) {
-  const max = Math.ceil(micro), r = await ledger.reserve(me.id, max, Math.round(usd(env.MONTH_LIMIT, 'MONTH_LIMIT') * MICRO));
+  const max = Math.ceil(micro), r = await ledger.reserve(me.id, max, Math.round(usd(env.MONTH_LIMIT, 'MONTH_LIMIT') * MICRO), clock(env));
   if (r.no === 'fast') throw new Fault(429, 'rate_limited', 'Too many requests. Wait a minute.');
   if (r.no === 'gone') throw new Fault(401, 'not_granted', 'This access code is no longer valid.');
   if (r.no) throw new Fault(402, 'limit', r.no === 'mine' ? 'Your AI limit for this month is used up. The page still works without the AI.' : 'The AI limit of this server is used up for this month. The page still works without the AI.');
@@ -59,31 +60,107 @@ async function paid(env, ledger, me, micro, work) {
 const B64 = /^[A-Za-z0-9+/]+=*$/;
 const unescape = (s) => { try { return decodeURIComponent(s); } catch { return ''; } }; // a broken %-escape matches nothing
 const pic64 = (s, name) => { if (typeof s !== 'string' || s.length > 4e6 || !B64.test(s)) throw new Fault(400, 'bad', `${name} is not a usable picture.`); return s; };
-async function body(req, max = MAX_BODY) {
+async function take(req, max) {
   if (Number(req.headers.get('content-length')) > max) throw new Fault(413, 'bad', 'This is too large.');
   const parts = []; let n = 0; for await (const c of req.body ?? []) { n += c.length; if (n > max) throw new Fault(413, 'bad', 'This is too large.'); parts.push(c); }
-  try { const d = JSON.parse(await new Blob(parts).text()); if (d && typeof d === 'object') return d; } catch { /* below */ } throw new Fault(400, 'bad', 'The request could not be read.');
+  return new Blob(parts);
+}
+async function body(req, max = MAX_BODY) {
+  const sent = await take(req, max);
+  try { const d = JSON.parse(await sent.text()); if (d && typeof d === 'object') return d; } catch { /* below */ } throw new Fault(400, 'bad', 'The request could not be read.');
 }
 const newCode = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(24)))).replace(/\+/g, '-').replace(/\//g, '_');
-const show = (p) => ({ id: p.id, name: p.name, limit: p.monthly / MICRO, spent: p.micro / MICRO });
+const show = (p) => ({ id: p.id, name: p.name, limit: p.monthly / MICRO, spent: p.micro / MICRO, ...(p.until ? { until: p.until } : {}), ...(p.own ? { own: true } : {}) }); // until: a guest's end. own: it moves with each use
+
+// ---------- sign-up by email ----------
+
+// env.GUESTS: the store can have them (Node, not the Worker). The token is the key of the hashes, so it must be a good one
+const signs = (env) => env.GUESTS === true && typeof env.MAIL === 'function' && env.ADMIN_TOKEN?.length >= 24;
+
+async function signup(req, env, ledger) {
+  if (req.method === 'GET') return signs(env) ? { on: true, hours: HOURS } : { on: false };
+  if (req.method !== 'POST' || !signs(env)) throw new Fault(404, 'bad', 'Not found.');
+  const email = address((await body(req, 20000)).email); if (!email) throw new Fault(400, 'bad', 'Give one email address, such as name@example.com.');
+  const t = clock(env), code = guestCode(), id = guestId(), dollars = Number(env.SIGNUP_LIMIT);
+  const guest = { id, code: await sha(code), monthly: dollars >= 0 && Number.isFinite(dollars) ? Math.round(dollars * MICRO) : 0, until: t + LASTS };
+  if (!await ledger.join(guest, await limits(req, env.ADMIN_TOKEN, email), t)) throw new Fault(429, 'rate_limited', 'Too many codes were asked for. Try again tomorrow.');
+  await ledger.sweep(t).catch((e) => console.error('sweep', e?.code ?? '')); // the daily sweep does it too
+  try { await env.MAIL({ to: email, ...letter(new URL(req.url).origin, code) }); }
+  catch (e) {
+    console.error('mail not sent', e?.code ?? '', e?.responseCode ?? ''); // nothing else: the error of a mail service holds the address
+    await ledger.remove(id); await env.CLOSET.getByName(id).drop();
+    throw new Fault(502, 'failed', 'The email could not be sent. Try again later.');
+  }
+  return { ok: true, hours: HOURS };
+}
+
+// ---------- an own copy, made without a code or an email ----------
+
+// it ends IDLE after its last use. It holds at most PICS characters of pictures
+const IDLE = 30 * 864e5, PICS = 8e6;
+const perDay = (s) => { const n = Number(s); return s === '' || s == null || !Number.isFinite(n) || n < 0 ? 200 : Math.floor(n); }; // START_LIMIT
+export const maxDb = (env) => { const n = Number(env.MAX_DB_MB); return (n > 0 ? n : 400) * 1e6; }; // bytes
+
+async function start(req, env, ledger) {
+  const most = perDay(env.START_LIMIT), on = env.GUESTS === true && env.ADMIN_TOKEN?.length >= 24 && most > 0;
+  if (req.method === 'GET') return on ? { on: true, days: IDLE / 864e5 } : { on: false };
+  if (req.method !== 'POST' || !on) throw new Fault(404, 'bad', 'Not found.');
+  await take(req, 1000); // what is sent is not read
+  if (await ledger.size() > maxDb(env)) throw new Fault(503, 'full', 'Wearabouts cannot take new connections at the moment. Your closet on this device is not affected.');
+  const t = clock(env), code = newCode(), who = { id: guestId(), code: await sha(code), monthly: 0, until: t + IDLE, idle: IDLE };
+  if (!await ledger.join(who, [[await byIp(req, env.ADMIN_TOKEN, 'start'), 5], ['start:all', most]], t)) throw new Fault(429, 'rate_limited', 'Too many new connections. Try again tomorrow.');
+  await ledger.sweep(t).catch((e) => console.error('sweep', e?.code ?? ''));
+  return { code };
+}
+
+// the question of the Allow page for someone with no code: it can be read and refused, not allowed
+let spare; // the key of the hashed IP when there is no good ADMIN_TOKEN: of this instance only
+async function question(req, env, ledger, path) {
+  const none = () => new Fault(404, 'bad', 'This request has expired or was already answered. Connect again from the app.');
+  if (env.OAUTH !== true || (req.method !== 'GET' && req.method !== 'POST')) throw new Fault(404, 'bad', 'Not found.');
+  if (!await ledger.slow(await byIp(req, env.ADMIN_TOKEN?.length >= 24 ? env.ADMIN_TOKEN : (spare ??= newCode()), 'ask'), 60)) throw new Fault(429, 'rate_limited', 'Too many requests. Wait a minute.');
+  const id = /^\/v1\/ask\/([\w-]+)$/.exec(path)?.[1]; if (!id) throw none();
+  let allow; if (req.method === 'POST') {
+    allow = (await body(req, 1000)).allow; if (typeof allow !== 'boolean') throw new Fault(400, 'bad', 'The request could not be read.');
+    if (allow) throw new Fault(401, 'not_granted', 'This access code is not valid.');
+  }
+  const d = await consent(env, ledger, null, id, allow); if (!d) throw none(); return d;
+}
 
 async function admin(req, env, ledger, path) {
   const t = req.headers.get('authorization')?.replace(/^Bearer /, '') ?? '';
   if (!env.ADMIN_TOKEN || env.ADMIN_TOKEN.length < 24 || await sha(t) !== await sha(env.ADMIN_TOKEN)) throw new Fault(401, 'not_granted', 'Wrong admin token, or it is shorter than 24 characters.');
-  if (path === '/admin/people' && req.method === 'GET') return { month: month(), total: usd(env.MONTH_LIMIT, 'MONTH_LIMIT'), people: (await ledger.list()).map((p) => ({ ...show(p), calls: p.calls })) };
+  if (path === '/admin/people' && req.method === 'GET') return { month: month(), total: usd(env.MONTH_LIMIT, 'MONTH_LIMIT'), people: (await ledger.list(clock(env))).map((p) => ({ ...show(p), calls: p.calls })) };
   if (path === '/admin/people' && req.method === 'POST') {
     const b = await body(req, 2000), name = String(b.name ?? '').trim().slice(0, 40), monthly = Number(b.monthly); if (!name || !(monthly >= 0)) throw new Fault(400, 'bad', 'Give a name and a monthly limit in dollars.');
     const code = newCode(), id = crypto.randomUUID(); await ledger.add(id, name, await sha(code), Math.round(monthly * MICRO)); return { id, name, code };
   }
   const m = /^\/admin\/people\/([0-9a-f-]{36})$/.exec(path);
-  if (m && req.method === 'DELETE') { if (!await ledger.remove(m[1])) throw new Fault(404, 'bad', 'There is no such person.'); await env.CLOSET.getByName(m[1]).empty(); return { ok: true }; }
+  if (m && req.method === 'DELETE') {
+    if (!await ledger.remove(m[1])) throw new Fault(404, 'bad', 'There is no such person.');
+    const closet = env.CLOSET.getByName(m[1]); await (m[1][14] === '8' ? closet.drop() : closet.empty()); return { ok: true }; // a guest's rows go, all of them
+  }
   throw new Fault(404, 'bad', 'Not found.');
 }
 
 async function person(req, env, ledger, path) {
-  const t = req.headers.get('authorization')?.replace(/^Bearer /, '') ?? '', me = t ? await ledger.who(await sha(t)) : null;
+  const t = req.headers.get('authorization')?.replace(/^Bearer /, '') ?? '', me = t ? await ledger.who(await sha(t), clock(env)) : null;
   if (!me) throw new Fault(401, 'not_granted', 'This access code is not valid.');
-  if (path === '/v1/me') return { ...show(me), pictures: !!env.IMAGE_PROVIDER, search: !!env.SEARCH_PRICE, ai: ['AI_KEY', 'AI_PROVIDER', 'PRICE_IN', 'PRICE_OUT'].every((k) => !!env[k]) };
+  const out = await mine(req, env, ledger, path, me);
+  if (me.stale) await ledger.slide(me.id, clock(env)); // only an accepted request is a use
+  return out;
+}
+
+async function mine(req, env, ledger, path, me) {
+  if (path === '/v1/me' && req.method === 'DELETE') {
+    if (env.GUESTS !== true) throw new Fault(404, 'bad', 'Not found.');
+    if (me.id[14] !== '8') throw new Fault(403, 'bad', 'Only the owner of this server can remove this account.');
+    await ledger.remove(me.id); return { ok: true };
+  }
+  const { until, ...shown } = show(me);
+  if (path === '/v1/me') return { ...shown, ...(me.own ? { days: IDLE / 864e5 } : until ? { until } : {}), pictures: !!env.IMAGE_PROVIDER, search: !!env.SEARCH_PRICE, ai: !(me.until && !me.monthly) && ['AI_KEY', 'AI_PROVIDER', 'PRICE_IN', 'PRICE_OUT'].every((k) => !!env[k]) }; // no AI for a guest who may spend nothing
+  // a guest without an allowance cannot use the AI of the owner, also when its price is 0
+  if (me.until && !me.monthly && ['/v1/ai', '/v1/search', '/v1/tryon'].includes(path)) throw new Fault(402, 'limit', 'The shared AI is not for this code. Connect your own AI.');
   if (path === '/v1/ai' && req.method === 'POST') {
     const b = await body(req), pics = Array.isArray(b.images) ? b.images : [];
     if (typeof b.text !== 'string' || !b.text.trim() || b.text.length > MAX_TEXT || pics.length > MAX_PICS) throw new Fault(400, 'bad', 'The question is empty or too long.');
@@ -105,7 +182,7 @@ async function person(req, env, ledger, path) {
     });
   }
   // one product page or picture of a shop, for the check of a price and for the picture on the figure
-  if (path === '/v1/shop' && req.method === 'POST') { if (!await ledger.slow(`shop:${me.id}`, 60)) throw new Fault(429, 'rate_limited', 'Too many requests. Wait a minute.'); const b = await body(req, 3000); try { return await readShop(b.url, b.image === true, env.SHOP_GET); } catch (e) { throw e.status ? new Fault(e.status, e.code, e.message) : e; } }
+  if (path === '/v1/shop' && req.method === 'POST') { if (!await ledger.slow(`shop:${me.id}`, me.own ? 10 : 60)) throw new Fault(429, 'rate_limited', 'Too many requests. Wait a minute.'); const b = await body(req, 3000); try { return await readShop(b.url, b.image === true, env.SHOP_GET); } catch (e) { throw e.status ? new Fault(e.status, e.code, e.message) : e; } }
   if (path === '/v1/tryon' && req.method === 'POST') {
     const T = globalThis.GFTry, p = env.IMAGE_PROVIDER; if (!p) throw new Fault(503, 'not_set_up', 'This server makes no pictures.');
     if (!T.MODEL[p]) throw new Fault(503, 'not_set_up', 'The server is not set up yet: IMAGE_PROVIDER must be openai or gemini.');
@@ -142,14 +219,14 @@ async function person(req, env, ledger, path) {
     if (req.method === 'PUT') {
       const b = await body(req, 1.6e6); if (!Number.isInteger(b.rev) || !b.profile?.me || !Array.isArray(b.pics)) throw new Fault(400, 'bad', 'The profile could not be read.');
       const s = JSON.stringify(b.profile); if (s.length > 1.5e6) throw new Fault(413, 'bad', 'The profile is too large.');
-      const rev = await closet.write(b.rev, s, b.pics.map(String)); if (rev == null) throw new Fault(409, 'conflict', 'Another device was quicker.'); return { rev };
+      const rev = await closet.write(b.rev, s, b.pics.map(String)); if (rev === false) throw new Fault(413, 'bad', 'The server has no room at the moment. Your closet stays on this device.'); if (rev == null) throw new Fault(409, 'conflict', 'Another device was quicker.'); return { rev };
     }
   }
   const m = /^\/v1\/pics\/([\w.:-]{1,12})$/.exec(unescape(path));
   if (m && req.method === 'GET') { const s = await closet.pic(m[1]); if (!s) throw new Fault(404, 'bad', 'There is no such picture.'); return { pic: JSON.parse(s) }; }
   if (m && req.method === 'PUT') {
     const b = await body(req, 6e5), v = b.pic; if (!/^[0-9a-f]{16}$/.test(b.sum) || !/^data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/]+=*$/.test(v?.url) || !(v.w > 0) || !(v.h > 0)) throw new Fault(400, 'bad', 'The picture could not be read.');
-    if (!await closet.setPic(m[1], b.sum, JSON.stringify({ url: v.url, w: +v.w, h: +v.h, card: !!v.card }))) throw new Fault(413, 'bad', 'The server keeps 400 pictures for one person.'); return { ok: true };
+    if (!await closet.setPic(m[1], b.sum, JSON.stringify({ url: v.url, w: +v.w, h: +v.h, card: !!v.card }), me.own ? { most: PICS, db: maxDb(env) } : null)) throw new Fault(413, 'bad', me.own ? 'The server copy has no room for this picture.' : 'The server keeps 400 pictures for one person.'); return { ok: true };
   }
   throw new Fault(404, 'bad', 'Not found.');
 }
@@ -171,17 +248,22 @@ export async function handle(req, env) {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...head, 'access-control-allow-methods': 'GET, POST, PUT, DELETE', 'access-control-allow-headers': 'authorization, content-type, mcp-protocol-version, mcp-method, mcp-name', 'access-control-max-age': '86400' } });
   try {
     const path = new URL(req.url).pathname, ledger = env.LEDGER.getByName('all');
-    if (path === '/health') { try { await ledger.who(''); return say({ ok: true }); } catch (e) { console.error(e?.stack ?? String(e)); return say({ ok: false }, 503); } }
+    if (path === '/health') { try { await ledger.who('', clock(env)); return say({ ok: true }); } catch (e) { console.error(e?.stack ?? String(e)); return say({ ok: false }, 503); } }
     if (isOAuth(path)) return await oauth(req, env, ledger, head);
     if (path.startsWith('/admin/')) return say(await admin(req, env, ledger, path));
     if (path === '/mcp' || path.startsWith('/mcp/')) { // /mcp with "Authorization: Bearer <key>", or /mcp/<key> for apps that take only an address
       if (req.method !== 'POST') return new Response(null, { status: 405, headers: { ...head, allow: 'POST' } });
       const sent = req.headers.get('authorization')?.replace(/^Bearer /i, ''), key = sent || unescape(path.slice(5)), origin = new URL(req.url).origin;
-      let who = key ? await ledger.chat(await sha(key)) : null; if (!who && sent && env.OAUTH === true) who = await access(env, ledger, origin, sent);
+      let who = key ? await ledger.chat(await sha(key), clock(env)) : null; if (!who && sent && env.OAUTH === true) who = await access(env, ledger, origin, sent);
       if (!who) return Response.json({ jsonrpc: '2.0', id: null, error: { code: -32001, message: env.OAUTH === true ? 'Sign in again, or make a connector key in Wearabouts: menu, Backup and sync.' : 'Wrong or missing connector key. Make one in Wearabouts: menu, Backup and sync.' } }, { status: 401, headers: { ...head, 'www-authenticate': env.OAUTH === true ? challenge(origin, !!sent) : 'Bearer' } });
       if (who.fast) throw new Fault(429, 'rate_limited', 'Too many requests. Wait a minute.');
       const [status, out] = await mcp(req, await body(req, 2e5), { closet: env.CLOSET.getByName(who.id), card: env.CARD }); return out ? say(out, status) : new Response(null, { status, headers: head });
     }
+    if (path === '/v1/signup') return say(await signup(req, env, ledger));
+    if (path === '/v1/start') return say(await start(req, env, ledger));
+    if (path === '/v1/ask' || path.startsWith('/v1/ask/')) return say(await question(req, env, ledger, path));
+    // removes ended guests. Anyone may ask (the daily cron of vercel.json does): it says nothing and can be repeated
+    if (path === '/v1/sweep' && env.GUESTS === true && req.method === 'GET') { await ledger.sweep(clock(env)); return say({ ok: true }); }
     if (path.startsWith('/v1/')) return say(await person(req, env.MAX_MS ? Object.assign(Object.create(env), { UNTIL: AbortSignal.timeout(env.MAX_MS) }) : env, ledger, path));
     return say({ ok: true, name: 'Wearabouts server' });
   } catch (e) {

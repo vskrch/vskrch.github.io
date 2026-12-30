@@ -8,7 +8,7 @@ const ID = /^[\w-]{1,100}$/;
 // the name of a service only when its own address takes the person back
 const service = (uri) => { const u = new URL(uri); return { host: u.host, known: (u.protocol === 'https:' && Object.hasOwn(KNOWN, u.host) && KNOWN[u.host]) || '' }; };
 
-const clock = (env) => env.NOW?.() ?? Date.now(); // NOW is for the tests
+export const clock = (env) => env.NOW?.() ?? Date.now(); // NOW is for the tests
 const b64url = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const random = () => b64url(crypto.getRandomValues(new Uint8Array(32)));
 const digest = async (s) => crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));

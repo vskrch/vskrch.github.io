@@ -28,6 +28,24 @@ test('nothing, a broken link and other text are refused', () => {
   assert.equal(okUrl('http://not-local.example'), false);
 });
 
+test('a code from an email may be typed in lower case or with spaces; other codes stay as they are', () => {
+  for (const t of ['abcd-efgh-2345-wxyz', 'ABCD EFGH 2345 WXYZ', ' abcd efgh-2345  wxyz\n']) assert.deepEqual(readInvite(t, HOME), { url: HOME, code: 'ABCD-EFGH-2345-WXYZ' }, t);
+  assert.equal(readInvite('abc_DEF-123', HOME).code, 'abc_DEF-123');
+  assert.equal(readInvite('abcd-efgh-2345', HOME).code, 'abcd-efgh-2345');
+  assert.equal(readInvite(link(HOME, 'abcd-efgh-2345-wxyz'), HOME).code, 'abcd-efgh-2345-wxyz'); // a link is exact
+  assert.ok(readInvite('abcd efgh 2345', HOME).error);
+});
+test('a code with an end, and the record that is kept', () => {
+  const { ended, record } = globalThis.GFConnect, old = { url: HOME, code: 'a', name: 'Guest', sync: true, until: 100 };
+  assert.equal(ended(old, 99), false); assert.equal(ended(old, 100), true);
+  assert.equal(ended({ code: 'x' }, 1e15), false); assert.equal(ended(null, 1), false);
+  assert.deepEqual(record(old, { url: HOME, code: 'b', name: 'Guest', until: 200 }), { url: HOME, code: 'b', name: 'Guest', sync: true, until: 200 });
+  assert.deepEqual(record(old, { url: HOME, code: 'a', sync: false }), { url: HOME, code: 'a', name: '', sync: false, until: 100 });
+  assert.equal(record(old, { url: 'https://other.example', code: 'b' }).sync, false);
+  assert.deepEqual(record({ url: HOME, code: 'a', sync: true }, { url: HOME, code: 'b' }), { url: HOME, code: 'b', name: '', sync: false });
+  assert.equal(record(null, { url: HOME, code: 'b' }).sync, false);
+});
+
 const url = 'https://closet.example/mcp', key = 'KEY_123', one = url + '/' + key;
 const byId = Object.fromEntries(apps(url, key).map((a) => [a.id, a])), copies = (id) => byId[id].steps.flatMap((s) => s.copy.map((c) => c[1]));
 
@@ -78,4 +96,11 @@ test('the words for ChatGPT and Muse', () => {
 test('a known app is named; another one is quoted', () => {
   assert.equal(C.appName({ known: 'ChatGPT', name: 'x' }), 'ChatGPT');
   assert.equal(C.appName({ known: '', name: 'ChatGPT' }), '“ChatGPT”');
+});
+
+test('a code that the page made itself stays marked as its own; a code from elsewhere is not', () => {
+  const { record } = globalThis.GFConnect, mine = { url: HOME, code: 'a', own: true, sync: true };
+  assert.equal(record(null, mine).own, true);
+  assert.equal(record(mine, { url: HOME, code: 'a', sync: false }).own, true);
+  for (const next of [{ url: HOME, code: 'b' }, { url: 'https://other.example', code: 'a' }, { url: HOME, code: 'b', own: false }]) assert.equal('own' in record(mine, next), false, next.url + next.code);
 });

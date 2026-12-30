@@ -1,14 +1,16 @@
 # Wearabouts server
 
-Optional. It gives the people you invite AI answers and outfit pictures with one key that only the server knows, and keeps a closet the same on several devices.
+Optional. It gives the people you invite AI answers and outfit pictures with one key that only the server knows, keeps a closet the same on several devices, and lets anyone connect their own AI app to their closet without a code.
 
 | Part | What it does |
 | --- | --- |
 | Access codes | One per person, random, stored only as a hash. Removing a person stops the code at once. |
+| Own copies | Not on the Cloudflare Worker: anyone can connect their own AI app, or turn on sync, without a code, an email or an account. The copy ends 30 days after its last use. See [below](#own-copies-without-a-code). |
+| Sign-up by email | Optional, not on the Cloudflare Worker: anyone who enters an email address gets a code that works 24 hours. See [below](#sign-up-by-email). |
 | Limits | Dollars per person and for everybody, per calendar month (UTC), and 20 requests a minute. The highest possible cost is set aside before each request, then corrected to the real token use. A picture counts as `IMAGE_PRICE`. |
 | Pictures | OpenAI or Google only, with their safety filters unchanged. The photo is checked first: one person, clearly adult, dressed. The server writes the prompt, not the page. Photos are not stored. |
 | Shop search | “Picked for you”: the AI searches the web with the tool of its provider. Each search counts as `SEARCH_PRICE`, a fixed amount that you set, because nobody knows before how many pages it reads. Empty: no search. |
-| Shop pages | Reads one product page or picture for a signed-in person, at most 60 a minute, to check the price and stock and to show the picture on the figure. Public https addresses only, under its own name, and a shop that says no is not read. |
+| Shop pages | Reads one product page or picture for a signed-in person, at most 60 a minute (10 for an own copy), to check the price and stock and to show the picture on the figure. Public https addresses only, under its own name, and a shop that says no is not read. |
 | MCP connector | Lets an AI chat such as Meta Muse or ChatGPT read the closet of a person and leave suggestions. Each person makes a key of their own in the app and can end it there. See [the app's README](../public/wearabouts/README.md#use-your-closet-in-an-ai-chat-mcp-connector). |
 | Sign-in for AI apps | ChatGPT, Claude, Muse and others can connect by signing in instead of with a key: the person gives the app the address `<site>/mcp` and allows it on the page. Only with the Postgres store (Vercel or Node), not on the Cloudflare Worker. See [below](#how-sign-in-works). |
 | Sync | One private store per person. You, the owner, can technically read it. |
@@ -20,6 +22,49 @@ Also set a hard spending limit at the AI provider. This one counts with the pric
 The server is an OAuth 2.1 authorization server for its own `/mcp`. An app finds it from the 401 of `/mcp` (`/.well-known/oauth-protected-resource/mcp`, then `/.well-known/oauth-authorization-server`), registers itself at `/oauth/register`, and opens `/oauth/v1.0/authorize` with PKCE (S256). The server sends the person to the page (`/?connect=<id>`), where they see the name and host of the app and allow it or not. The app exchanges the code at `/oauth/token` for an access token (1 hour) and a refresh token (60 days, renewed with each use, a new one every time). The tokens work for `/mcp` only: they cannot spend money or read the account. Only hashes are stored. A refresh token or code that is used twice ends the connection, except for a repeat within a minute. The person can end each app on the page, and removing a person ends all of them.
 
 An app that shows cards (MCP Apps) also shows an idea from the `try_outfit` tool as a picture card (`public/wearabouts/card.html`).
+
+## Own copies, without a code
+
+Someone who brings their own AI needs no invitation: they give the AI app the address `<site>/mcp`, Wearabouts opens, and they press **Allow**. The page then asks the server for a code of its own (`POST /v1/start`), which the person never has to type, and copies the closet to it. **Turn on sync** does the same without an AI app. These are guests (name `Guest`, no shared AI). It is **on by default** with the Postgres store (Vercel or Node) and an `ADMIN_TOKEN` of at least 24 characters; it needs no mail.
+
+| Setting | What it is |
+| --- | --- |
+| `START_LIMIT` | New copies in any 24 hours for the whole server. Empty or not a number of 0 or more: 200. **0 turns it off.** |
+| `MAX_DB_MB` | Above this size of the database (1 MB = 1,000,000 bytes; default 400) no new copy is made, and an own copy takes no picture that is longer than the one it replaces. 50 MB above it, guests can also add nothing else. Keep it at least 60 MB below the storage of your database plan. Deleted rows do not always make the database smaller at once: run `VACUUM FULL` on it when it stays full. |
+
+**Limits.** In any 24 hours 5 new copies for one IP address and `START_LIMIT` for the server. Each holds at most 8,000,000 characters of pictures (the profile is limited as for everybody) and reads at most 10 shop pages a minute.
+
+**How it ends.** Each accepted use (its code, a connector key, a connected AI app) moves the end to 30 days from then; it is written at most about once a day. After 30 days without use everything of it is refused at once, and the rows are removed by the next sweep (a new copy or sign-up, or the daily cron). The person can remove it at once with **Delete the server copy** or **Delete everything** (`DELETE /v1/me`). You see them as `own`, with their end, in `GET /admin/people`, can remove one, and can read what they hold.
+
+**What is stored:** the closet, what connected apps need, hashes of the code, keys and tokens, and for the limits a keyed hash of the IP address until a sweep after 24 hours. No name, address or email.
+
+**Turn it off:** set `START_LIMIT` to `0` and deploy again. No new copy is made; those that exist go on until they end, or until you remove them.
+
+## Sign-up by email
+
+With a way to send mail, anyone can enter an email address and gets one code by email. The code opens a temporary guest of their own (name `Guest`) for 24 hours from the request, on several devices. It is off until you set it up, and it needs the Postgres store (Vercel or Node) and an `ADMIN_TOKEN` of at least 24 characters.
+
+| Setting | What it is |
+| --- | --- |
+| `SMTP_URL` | The mail server, such as `smtps://you%40gmail.com:apppassword@smtp.gmail.com:465`. Write `@` in the user name as `%40`, and encode other special characters of the password the same way. With `smtp://`, TLS (STARTTLS) is required, except to this computer. A value that cannot be read turns sign-up off, with one line in the log. |
+| `MAIL_FROM` | The sender, such as `Wearabouts <you@gmail.com>`. Empty: the user name of `SMTP_URL`. |
+| `SIGNUP_LIMIT` | US dollars of shared AI for each guest in a month. Empty, 0 or not a number: guests get no AI from your key. |
+
+With Gmail: turn on 2-Step Verification in the Google account, make an [app password](https://myaccount.google.com/apppasswords), and use it (without spaces) in `SMTP_URL`. Gmail has its own limit of messages a day, and keeps a copy of each message, with the address and the code, in **Sent**: delete those, or use a mail service that keeps none.
+
+```sh
+npx vercel env add SMTP_URL production --sensitive
+npx vercel env add MAIL_FROM production
+npx vercel deploy --prod
+```
+
+**Limits.** In any 24 hours: 3 codes for one address, 10 for one IP address and 100 for the server. `+tags` and dots in an address count as different addresses. A guest can use everything that an invited person can, within `SIGNUP_LIMIT` for the AI, also the reading of shop pages.
+
+**How it ends.** After 24 hours the code, connector keys and connected apps of the guest are refused at once. Their rows (closet and pictures too) are removed by the next sweep: on every sign-up, and daily by the cron in `vercel.json` (`GET /v1/sweep`), so at most about a day later. On another host, call `/v1/sweep` once a day yourself. What a guest spent stays until the month is over, because `MONTH_LIMIT` needs it. The address is never stored or logged; for the limits, keyed hashes of the address and the IP address are kept until a sweep after 24 hours. You see guests with their end in `npm run people -- list` (`GET /admin/people`) and can remove one.
+
+**On your own host** (not Vercel), your proxy must set `x-real-ip` to the address of the visitor and pass only your own host name: the limit per IP reads that header, and the link in the email is made from the host of the request.
+
+**Before you go back to an older version** of the server, remove the guests, the own copies too: older code does not know that they end, or that their end moves.
 
 ## Set up on Vercel
 

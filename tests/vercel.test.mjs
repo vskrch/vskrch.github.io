@@ -92,3 +92,8 @@ test('the query of a sign-in stays whole through the rewrite, also with a parame
     assert.equal(u.pathname, '/oauth/v1.0/authorize'); assert.equal(u.searchParams.get('redirect_uri'), 'https://app.example/cb?x=1'); assert.equal(u.searchParams.get('state'), 's 1'); assert.equal(u.searchParams.get('__path'), null);
   }
 });
+
+test('vercel.json removes ended guests once a day, on a path that goes to the function', async () => {
+  const c = JSON.parse(await read('vercel.json', ROOT));
+  assert.deepEqual(c.crons, [{ path: '/v1/sweep', schedule: '0 3 * * *' }]);
+});

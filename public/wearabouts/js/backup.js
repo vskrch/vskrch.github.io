@@ -20,36 +20,84 @@
      Changing the AI reloads the page, so a note makes Backup and sync open again. -> true when the page reloads */
   const NEXT = 'wearabouts-next';
   function joined(me, link) {
-    const ai = window.GoFigureAI, cfg = ai && ai.api.cfg(), how = !ai ? '' : me.ai !== false ? (link || !cfg ? 'useServer' : '') : cfg && cfg.provider === 'shared' ? 'leftServer' : '';
+    const ai = window.GoFigureAI, cfg = ai && ai.api.cfg(), shared = !!cfg && cfg.provider === 'shared';
+    const stale = shared && cfg.key !== window.GFServer.load().code; // the shared AI still holds the code from before
+    const how = !ai ? '' : me.ai !== false ? (link || !cfg || stale ? 'useServer' : '') : shared ? 'leftServer' : '';
     if (!how) return false;
     try { sessionStorage.setItem(NEXT, '1'); } catch (e) { /* then the person opens it from the menu */ }
     ai[how](); return true;
   }
 
-  /* ---- signing in: at the website that is also the server only the code is asked ---- */
-  function signIn(d, el, say, draw, intro) {
+  /* ---- signing in. At the website that is also the server, a code can come by email (GET /v1/signup says so); elsewhere only the code is asked.
+     o: { goal: a line about why to sign in, focus: go to the first field, here: only this server, code: ask for the code first, back: the way back } ---- */
+  const ASKCODE = 'Enter your access code, or paste your invitation link.';
+  function signIn(d, el, say, draw, o) {
     const S = window.GFServer, home = S.home();
-    el.innerHTML = '<form novalidate><p></p><div data-urlrow><label class="lab" for="bakurl">Server address</label><input class="field" id="bakurl" type="url" placeholder="https://" autocapitalize="off" spellcheck="false"></div><label class="lab" for="bakcode">Access code or invitation link</label><input class="field" id="bakcode" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"><p class="gferr" id="bakerr" role="alert"></p><div class="acts-row"><button type="submit" class="btn solid">Sign in</button>' + (home ? '<button type="button" class="link gftap" data-other>Use another server</button>' : '') + '</div></form>';
-    const q = (x) => el.querySelector(x), row = q('[data-urlrow]'), url = q('#bakurl'), code = q('#bakcode'), err = q('#bakerr'), go = q('[type=submit]'), other = q('[data-other]');
-    q('p').textContent = intro || (d.gfgoal ? 'Sign in first. Then you can connect your AI app. ' : '') + (home ? 'Sync needs an access code or an invitation link from the person who runs this Wearabouts. Without one, use the file.' : 'Sync needs a Wearabouts server and an access code from the person who runs it. Without one, use the file.');
-    row.hidden = !!home;
-    const calm = () => { err.textContent = ''; [url, code].forEach((f) => { f.removeAttribute('aria-invalid'); f.removeAttribute('aria-describedby'); }); };
+    const link = (id, text) => '<button type="button" class="link gftap" data-' + id + '>' + text + '</button>';
+    el.innerHTML = '<form novalidate><p data-goal></p><p data-lead></p><div data-urlrow><label class="lab" for="bakurl">Server address</label><input class="field" id="bakurl" type="url" placeholder="https://" autocapitalize="off" spellcheck="false"></div><div data-mailrow><label class="lab" for="bakmail">Email</label><input class="field" id="bakmail" type="email" autocomplete="email" autocapitalize="off" spellcheck="false"></div><div data-coderow><label class="lab" for="bakcode"></label><input class="field" id="bakcode" autocapitalize="off" spellcheck="false"></div><p class="gferr" id="bakerr" role="alert"></p><div class="acts-row"><button type="submit" class="btn solid"></button>' + link('have', 'I have a code or an invitation link') + link('bymail', 'Get a code by email') + link('again', 'Send it again') + link('another', 'Use another address') + link('other', 'Use another server') + (o.back ? link('back', 'Back') : '') + '</div></form>';
+    const q = (x) => el.querySelector(x), url = q('#bakurl'), mail = q('#bakmail'), code = q('#bakcode'), err = q('#bakerr'), go = q('[type=submit]');
+    let on = false, step = 'code', far = !home, sentTo = '', busy = false; // on: this server sends codes by email
+    if (o.here) q('[data-other]').remove();
+    const other = q('[data-other]');
+    const calm = () => { err.textContent = ''; [url, mail, code].forEach((f) => { f.removeAttribute('aria-invalid'); f.removeAttribute('aria-describedby'); }); };
     const bad = (f, t) => { calm(); err.textContent = t; f.setAttribute('aria-invalid', 'true'); f.setAttribute('aria-describedby', 'bakerr'); f.focus(); };
-    url.oninput = code.oninput = calm;
-    if (other) other.onclick = () => { row.hidden = !row.hidden; other.textContent = row.hidden ? 'Use another server' : 'Use this server'; calm(); (row.hidden ? code : url).focus(); };
+    let sure = ''; url.oninput = mail.oninput = code.oninput = () => { calm(); if (sure) { sure = ''; go.textContent = 'Sign in'; say(''); } };
+    q('[data-goal]').textContent = o.goal || ''; q('[data-goal]').hidden = !o.goal;
+    const first = () => (step === 'email' ? mail : far && !url.value ? url : code);
+    function show(to, focus) {
+      step = to; calm();
+      q('[data-urlrow]').hidden = !far; q('[data-mailrow]').hidden = step !== 'email'; q('[data-coderow]').hidden = step === 'email';
+      q('[data-lead]').textContent = step === 'email' ? 'Enter your email address, and we send you a code. No password. The code works for 24 hours; after that, it and the copy of your closet on the server are deleted. Wearabouts does not store your email address, but the mail service that sends the code may keep a copy of the message.'
+        : step === 'sent' ? 'We sent a code to ' + sentTo + '. It can take a minute; look in the spam folder too.'
+          : !home ? 'Sync needs a Wearabouts server. ' + ASKCODE + ' You get one from the person who runs the server.'
+            : far ? ASKCODE + ' You get one from the person who runs that server.'
+              : on ? ASKCODE : ASKCODE + ' You get one from the person who runs this Wearabouts. If that is you, make one with: npm run people -- add "Me" 5 (in the folder server).';
+      q('label[for=bakcode]').textContent = step === 'sent' ? 'Code from the email' : 'Access code or invitation link';
+      code.type = step === 'sent' ? 'text' : 'password'; code.autocomplete = step === 'sent' ? 'one-time-code' : 'off';
+      go.textContent = step === 'email' ? 'Email me a code' : 'Sign in';
+      q('[data-have]').hidden = step !== 'email'; q('[data-bymail]').hidden = !(on && step === 'code' && !far); q('[data-again]').hidden = q('[data-another]').hidden = step !== 'sent';
+      if (other) { other.hidden = !home || step === 'sent'; other.textContent = far ? 'Use this server' : 'Use another server'; }
+      if (focus) { const f = first(); f.focus(); f.scrollIntoView({ block: 'nearest' }); }
+    }
+    const to = (id, f) => { q('[data-' + id + ']').onclick = () => { say(''); f(); }; };
+    to('have', () => show('code', true));
+    to('bymail', () => show('email', true));
+    to('again', () => { mail.value = sentTo; code.value = ''; show('email', true); }); // it is sent only when the button is pressed
+    to('another', () => { mail.value = code.value = ''; show('email', true); });
+    if (other) to('other', () => { far = !far; show(on && !far ? 'email' : 'code', true); });
+    if (o.back) to('back', o.back);
+    const wait = (text) => { busy = !!text; el.querySelectorAll('button').forEach((b) => { b.disabled = busy; }); go.textContent = text || (step === 'email' ? 'Email me a code' : 'Sign in'); };
+    async function send() {
+      const to = mail.value.trim(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return bad(mail, 'Enter your email address, for example name@example.com.');
+      calm(); say(''); wait('Sending…');
+      try { await S.call('/v1/signup', { creds: { url: home }, body: { email: to } }); } catch (e) {
+        wait(''); const own = e.data && e.data.error && e.data.error.message;
+        return bad(mail, own || (e.status === 429 ? 'Too many codes were asked for. Try again later.' : e.status === 502 ? 'The email could not be sent. Try again later.' : e.message));
+      }
+      wait(''); sentTo = to; code.value = ''; show('sent', true); say('The code is sent. Check your email.');
+    }
     q('form').onsubmit = async (ev) => {
-      ev.preventDefault(); if (go.disabled) return;
-      const typed = row.hidden ? '' : url.value.trim().replace(/\/+$/, ''), r = window.GFConnect.readInvite(code.value, row.hidden ? home : '');
-      if (!row.hidden && !typed && !code.value.trim()) return bad(url, 'Enter the server address and your access code.');
+      ev.preventDefault(); if (busy || !step) return; if (step === 'email') return send();
+      const typed = far ? url.value.trim().replace(/\/+$/, '') : '', r = window.GFConnect.readInvite(code.value, far ? '' : home);
+      if (far && !typed && !code.value.trim()) return bad(url, 'Enter the server address and your access code.');
       if (r.error) return bad(code, r.error);
       if (typed && r.url && r.url !== typed) return bad(url, 'The link is for ' + new URL(r.url).host + ', not for this address. Clear the address, or change it.');
-      const x = { url: r.url || typed, code: r.code }; if (!S.okUrl(x.url)) return bad(row.hidden ? code : url, 'Enter the server address. It starts with https://.');
-      calm(); go.disabled = true; go.textContent = 'Signing in…';
+      const x = { url: r.url || typed, code: r.code }; if (!S.okUrl(x.url)) return bad(far ? url : code, 'Enter the server address. It starts with https://.');
+      calm(); wait('Signing in…');
       try {
-        const me = await S.call('/v1/me', { creds: x }); S.save(Object.assign(x, { name: me.name })); say('');
-        if (!joined(me, false)) { draw(); const on = el.querySelector('#bakon'); if (on) on.focus(); }
-      } catch (e) { go.disabled = false; go.textContent = 'Sign in'; bad(e.code === 'offline' && !row.hidden ? url : code, e.message); }
+        const me = await S.call('/v1/me', { creds: x });
+        if (me.own === true && sure !== x.code) { wait(''); sure = x.code; go.textContent = 'Use this copy'; say(S.shared(x.code)); return; } // as in the box of the link: asked once more
+        S.save(Object.assign(x, { name: me.name, own: me.own === true })); say('');
+        if (!joined(me, false)) { if (S.load().sync) window.GFSync.now(); draw(); const next = el.querySelector('#bakon'); if (next) next.focus(); }
+      } catch (e) { wait(''); bad(e.code === 'offline' && far ? url : code, e.message); }
     };
+    if (!home) return show('code', o.focus);
+    el.querySelectorAll('[data-urlrow], [data-mailrow], [data-coderow], .acts-row, [data-lead]').forEach((x) => { x.hidden = true; });
+    step = '';
+    S.call('/v1/signup', { creds: { url: home }, signal: AbortSignal.timeout(8000) }).then((r) => r.on === true, () => false).then((yes) => {
+      if (!el.contains(url)) return; on = yes; el.querySelectorAll('[data-lead], .acts-row').forEach((x) => { x.hidden = false; });
+      show(on && !o.code ? 'email' : 'code', o.focus);
+    });
   }
 
   /* ---- the connector: a key for an AI app, and the steps for each app ---- */
@@ -139,19 +187,107 @@
     if (d.gfgoal && box.isConnected) { d.gfgoal = false; const sw = d.querySelector('#bakon'); if (signin && !d.gfkey && !d.gfshow) { d.gfshow = true; await show(); } const to = signin || synced ? first() : sw; if (to) { to.focus(); host.scrollIntoView({ block: 'nearest' }); } }
   }
 
+  /* ---- no code, at the website that is also the server: connect an AI app, or turn on sync. Nothing is made before a press that says so ---- */
+  function ownWay(d, box, say, draw, o) {
+    const S = window.GFServer, url = S.home() + '/mcp', stored = 'a copy of your closet on ' + new URL(S.home()).host + '. ' + S.HOLDS;
+    box.innerHTML = '<p class="gfgap" data-note></p><h3>Your own AI</h3><p>Use your own ChatGPT, Claude or Muse with your closet. No code, no account: paste one address there, and press Allow here.</p><div data-mcpbox></div><p class="say" role="status" data-aisay></p><h3>Several devices</h3><p>Keep your closet the same on your phone and your computer.</p><p class="m" data-stored></p><div class="acts-row"><button type="button" class="btn" data-turnon>Turn on sync</button></div><p class="say" role="status" data-onsay></p><p><button type="button" class="link gftap" data-code>I have a code or an invitation link</button></p>';
+    const q = (x) => box.querySelector(x), ai = q('[data-mcpbox]'), on = q('[data-turnon]');
+    q('[data-note]').textContent = o.note || ''; q('[data-note]').hidden = !o.note;
+    q('[data-stored]').textContent = 'Sync keeps ' + stored;
+    /* a new copy, then the view of an account. A second press while it runs does nothing */
+    const begin = async (b, out, then) => {
+      if (b.disabled) return; b.disabled = true; out.textContent = 'Making the copy…';
+      try { await S.start(true); } catch (e) { out.textContent = e.message; b.disabled = false; b.focus(); return; }
+      then(); window.GFSync.now();
+    };
+    on.onclick = () => begin(on, q('[data-onsay]'), () => { draw(); const f = d.querySelector('#bakon'); if (f) f.focus(); });
+    const need = () => {
+      const wrap = el('div', {}), b = button('My app needs a key instead', '', () => {
+        const make = button('Make the copy and a key', 'solid', () => begin(make, q('[data-aisay]'), async () => {
+          let key = null, failed = ''; try { key = await S.call('/v1/connector', { body: {} }); } catch (e) { failed = e.message; }
+          d.gfkey = key; d.gfapp = null; d.gfgoal = !!key; draw(); say(failed);
+        }));
+        wrap.replaceChildren(el('p', { textContent: 'A key lets an app use your closet without the Allow page. The app sees ' + stored }), el('div', { className: 'acts-row' }, make)); make.focus();
+      });
+      b.dataset.needkey = ''; wrap.append(el('div', { className: 'acts-row' }, b)); return wrap;
+    };
+    const show = (focus) => {
+      ai.textContent = ''; d.gfsteps = true;
+      steps(d, ai, window.GFConnect.signInApps(url), 'Choose your AI app. You paste only the address. The app then opens Wearabouts, where you press Allow.', need);
+      if (focus) { const f = ai.querySelector('[aria-checked="true"]'); f.focus(); f.scrollIntoView({ block: 'nearest' }); }
+    };
+    if (d.gfsteps || o.goal) show(o.goal || o.held); else {
+      const b = button('Connect an AI app', 'solid', () => show(true)); ai.append(el('div', { className: 'acts-row' }, b));
+      if (o.focus) b.focus();
+    }
+    q('[data-code]').onclick = () => {
+      const h = d.querySelector('[data-several]'); h.hidden = false; box.textContent = ''; const form = el('div', {}); box.append(form);
+      signIn(d, form, say, draw, { focus: true, code: true, back: () => { delete box.dataset.account; d.gffocus = true; draw(); } });
+    };
+  }
+  /* no account here. Where this website gives own copies, the two ways above; elsewhere the sign-in form */
+  function noAccount(d, box, say, draw, o) {
+    const S = window.GFServer, h = d.querySelector('[data-several]'), who = box.dataset.account;
+    const form = () => { h.hidden = false; signIn(d, box, say, draw, { goal: o.over ? S.ENDED + ' Your closet is still on this device.' : S.gone() ? S.GONE : o.goal ? 'Sign in first. Then you can connect your AI app.' : '', focus: o.focus || o.goal }); };
+    if (!S.home()) return form();
+    h.hidden = true; box.textContent = '';
+    S.starts().then((yes) => {
+      if (!box.isConnected || box.dataset.account !== who || box.childElementCount) return;
+      if (!yes) return form();
+      ownWay(d, box, say, draw, Object.assign(o, { note: o.over ? S.ENDED + ' Your closet is still on this device.' : S.gone() ? S.GONE : '' }));
+    });
+  }
+
+  /* the private link to an own copy, and the deleting of it */
+  function ownActs(d, box, c, say, draw) {
+    const S = window.GFServer, more = box.querySelector('[data-more]'), out = box.querySelector('[data-out]'), other = box.querySelector('[data-device]');
+    const open = (b) => { more.textContent = ''; [other, out].forEach((x) => x.setAttribute('aria-expanded', x === b)); };
+    other.onclick = () => {
+      open(other);
+      const f = el('textarea', { className: 'field', id: 'baklink', readOnly: true, spellcheck: false, rows: 3 }); f.value = c.url + '/#join=' + encodeURIComponent(c.url) + '~' + c.code;
+      const note = el('p', { className: 'say' }), b = button('Copy', 'sm', () => copy(f, b, note)); note.setAttribute('role', 'status'); b.setAttribute('aria-label', 'Copy: private link');
+      more.append(el('label', { className: 'lab', htmlFor: 'baklink', textContent: 'Private link for your other device' }), el('div', { className: 'gfcopy' }, f, b), el('p', { textContent: 'Open this link on your other device. It works like a password: give it to nobody.' }));
+      if (!S.load().sync) more.append(el('p', { className: 'gfgap', textContent: 'Sync is off here. Turn it on, so that the other device gets your closet.' }));
+      f.focus(); f.select(); f.scrollIntoView({ block: 'nearest' });
+    };
+    out.onclick = () => {
+      open(out);
+      const keep = button('Keep it', '', () => { open(null); out.focus(); });
+      const yes = button('Delete the copy', 'solid', async () => {
+        yes.disabled = keep.disabled = true; say('');
+        try { await S.call('/v1/me', { method: 'DELETE' }); } catch (e) { if (!e.gone) { say('The copy was not deleted. ' + e.message); yes.disabled = keep.disabled = false; yes.focus(); return; } }
+        S.forget(); d.gfkey = d.gfapp = d.gfshow = d.gfsteps = null; d.gffocus = true; draw(); say('The copy on the server is deleted. Your closet stays on this device.');
+      });
+      more.append(el('p', { textContent: 'This disconnects your AI apps and your other devices from this copy. Your closet stays on this device.' }), el('div', { className: 'acts-row' }, yes, keep));
+      keep.focus(); keep.scrollIntoView({ block: 'nearest' });
+    };
+  }
+
   /* ---- signed in: the switch for sync, its state, and the connector. Only what changed is drawn again, so the focus stays ---- */
   function signedIn(d, box, c, say, draw) {
     const S = window.GFServer;
-    box.innerHTML = '<label class="ck"><input type="checkbox" id="bakon"> <span>Keep my closet the same on every device where I sign in with this code. The profile and the pictures of the clothes are then kept on <b></b>. The person who runs that server can read them.</span></label><p class="m" role="status" id="bakstate"></p><div class="acts-row"><button type="button" class="btn" data-now>Sync now</button><button type="button" class="btn" data-out>Sign out</button></div><div id="bakmcp"></div>';
+    box.innerHTML = '<p class="m" data-until hidden></p><label class="ck"><input type="checkbox" id="bakon"> <span>Keep my closet the same on every device where I sign in with this code. The profile and the pictures of the clothes are then kept on <b></b>. The person who runs that server can read them.</span></label><p class="m" role="status" id="bakstate"></p><div class="acts-row"><button type="button" class="btn" data-now>Sync now</button><button type="button" class="btn" data-out>Sign out</button></div><div id="bakmcp"></div>';
+    if (c.own) {
+      box.querySelector('.ck span').innerHTML = 'Keep my closet the same on my devices, through a copy on <b></b>. The person who runs that server can read it. The copy is deleted after 30 days without use.';
+      box.querySelector('[data-out]').textContent = 'Delete the server copy';
+      box.querySelector('[data-out]').insertAdjacentHTML('beforebegin', '<button type="button" class="btn" data-device>Use on another device</button>');
+      box.querySelector('#bakmcp').insertAdjacentHTML('beforebegin', '<div data-more></div>');
+    }
     box.querySelector('b').textContent = new URL(c.url).host;
+    if (c.until) {
+      const u = box.querySelector('[data-until]'); u.hidden = false;
+      u.textContent = 'Your code works until ' + new Date(c.until).toLocaleString([], { weekday: 'long', hour: 'numeric', minute: '2-digit' }) + '. Then the copy on the server is deleted and connected AI apps stop. Your closet stays on this device.';
+      setTimeout(() => window.dispatchEvent(new Event('gf-sync')), Math.min(c.until - Date.now() + 100, 2 ** 31 - 1)); // the end comes while the box is open
+    }
     box.querySelector('#bakon').onchange = (ev) => { S.save(Object.assign(S.load(), { sync: ev.target.checked })); draw(); window.GFSync.now(); };
     box.querySelector('[data-now]').onclick = () => { if (!window.GFSync.state.busy) window.GFSync.now(); };
-    box.querySelector('[data-out]').onclick = () => { S.forget(); d.gfkey = d.gfapp = d.gfshow = null; if (window.GoFigureAI) window.GoFigureAI.leftServer(); draw(); say('Signed out. The clothes stay on this device, and the server keeps its copy.'); const f = d.querySelector('#bakcode'); if (f) f.focus(); };
+    if (c.own) return ownActs(d, box, c, say, draw);
+    box.querySelector('[data-out]').onclick = () => { S.forget(); d.gfkey = d.gfapp = d.gfshow = null; if (window.GoFigureAI) window.GoFigureAI.leftServer(); d.gffocus = true; draw(); say(c.until ? 'Signed out. The clothes stay on this device. The copy on the server is deleted when the code ends.' : 'Signed out. The clothes stay on this device, and the server keeps its copy.'); };
   }
   function state(d, box, c) {
     const s = window.GFSync.state, p = box.querySelector('#bakstate'), now = box.querySelector('[data-now]');
     box.querySelector('#bakon').checked = c.sync; now.hidden = !c.sync; now.setAttribute('aria-disabled', s.busy);
-    const t = !c.sync ? 'Sync is off.' : s.busy ? 'Syncing…' : s.err ? 'Not synced: ' + s.err : s.at ? 'Synced at ' + new Date(s.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + '.' : 'Waiting…';
+    const t = !c.sync ? 'Sync is off.' : s.busy ? 'Syncing…' : s.err ? 'Not synced: ' + s.err : s.at ? 'Synced at ' + new Date(s.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + '.' + (s.big ? ' Some pictures are too large for the server copy; they stay on this device.' : '') : 'Waiting…';
     if (p.textContent !== t) p.textContent = t;
     if (box.dataset.synced !== String(c.sync)) { box.dataset.synced = c.sync; connector(d, box.querySelector('#bakmcp'), c.sync); }
   }
@@ -160,7 +296,7 @@
   function open(goal) {
     const A = window.GoFigureApp, S = window.GFServer, n = A.state.me.pieces.length, np = Object.keys(A.cuts).length;
     const d = window.GFBox('bakbox', 'Backup and sync', '<h3>A file</h3><p>' + (n ? n + (n === 1 ? ' item' : ' items') + ' and ' + np + (np === 1 ? ' picture' : ' pictures') : 'Your profile') + '. The file also holds your measurements, skin colour and style. It does not hold your AI key.</p><div class="acts-row"><button type="button" class="btn solid" id="baksave">Save a backup</button><label class="btn" for="bakfile">Restore from a file</label><input class="sr" type="file" id="bakfile" accept="application/json,.json"></div><div id="bakask"></div>' +
-      '<h3>Several devices</h3><div id="baksync"></div><p class="say" role="status"></p>');
+      '<h3 data-several>Several devices</h3><div id="baksync"></div><p class="say" role="status"></p>');
     d.gfgoal = goal === 'connect';
     const say = (t) => { d.querySelector(':scope > .say').textContent = t || ''; };
     d.querySelector('#baksave').onclick = () => { const b = new Blob([J(file())], { type: 'application/json' }), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'wearabouts-backup-' + A.S.today() + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); window.GFWear.quiet(); say('Saved: ' + a.download + ' (' + Math.max(1, Math.round(b.size / 1024)) + ' KB).'); };
@@ -171,12 +307,19 @@
     };
     const draw = () => {
       const box = d.querySelector('#baksync'); if (!box || !d.isConnected) return window.removeEventListener('gf-sync', draw);
-      const c = S.load(), who = c ? c.url + ' ' + c.code : 'nobody';
-      if (box.dataset.account !== who) { box.dataset.account = who; delete box.dataset.synced; if (c) signedIn(d, box, c, say, draw); else signIn(d, box, say, draw); }
-      if (c) state(d, box, c);
+      const c = S.load(), over = S.ended(), who = c ? c.url + ' ' + c.code + (over ? ' over' : '') : 'nobody';
+      if (box.dataset.account !== who) {
+        const held = box.contains(document.activeElement); box.dataset.account = who; delete box.dataset.synced;
+        if (c && !over) { d.querySelector('[data-several]').hidden = false; signedIn(d, box, c, say, draw); }
+        else {
+          if (!c) d.gfkey = null;
+          noAccount(d, box, say, draw, { over, goal: d.gfgoal, held, focus: held || d.gffocus });
+          d.gfgoal = d.gffocus = false;
+        }
+      }
+      if (c && !over) state(d, box, c);
     };
     window.addEventListener('gf-sync', draw); draw();
-    if (d.gfgoal && !S.load()) { d.gfgoal = false; const f = d.querySelector('#bakurl').offsetParent ? d.querySelector('#bakurl') : d.querySelector('#bakcode'); f.focus(); f.scrollIntoView({ block: 'nearest' }); }
   }
   window.addEventListener('gf-ready', () => { try { if (!sessionStorage.getItem(NEXT)) return; sessionStorage.removeItem(NEXT); } catch (e) { return; } if (!(window.GFConsent && window.GFConsent.pending())) open(); }); // a waiting request of an AI app goes first
   document.addEventListener('click', (ev) => { const b = ev.target.closest && ev.target.closest('[data-backup]'); if (!b) return; ev.preventDefault(); ev.stopImmediatePropagation(); const m = document.getElementById('whomenu'); if (m) { m.remove(); document.getElementById('whobtn').setAttribute('aria-expanded', 'false'); } open(); }, true);
