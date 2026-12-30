@@ -130,7 +130,7 @@
   const label = !cfg ? 'AI' : cfg.provider !== 'anthropic' ? P[cfg.provider].name : '', chat = (s) => s.replace(/\b([Aa]) Claude chat\b/g, '$1n AI chat').replace(/\bClaude chat\b/g, 'AI chat');
   /* nothing connected: "the AI", and "The AI" at the start of a sentence */
   const swap = (s) => { s = chat(s); if (!label) return s; if (cfg) return s.replace(RE, label); return s.replace(/\bClaude \(AI\)/g, 'Claude').replace(RE, (m, i) => (/(^|[.!?:“]\s*)$/.test(s.slice(0, i)) && !/: $/.test(s.slice(0, i)) ? 'The AI' : 'the AI')); };
-  const SKIP = '#agentbox,#picksbox,#shopopen,#hubopen,[data-gpt],#hubfold,pre,textarea,#shopmsg,#invite,#aibox,script,style', RE = /\bClaude\b(?! (?:chat|account|or ChatGPT)\b)/g;
+  const SKIP = '#agentbox,#bakbox,#picksbox,#shopopen,#hubopen,[data-gpt],#hubfold,pre,textarea,#shopmsg,#invite,#aibox,script,style', RE = /\bClaude\b(?! (?:chat|account|or ChatGPT)\b)/g;
   function words(root) {
     const fix = (n) => { if (n.nodeValue.includes('Claude') && !(n.parentElement && n.parentElement.closest(SKIP))) { const v = swap(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; } };
     if (root.nodeType === 3) return fix(root);
@@ -179,7 +179,7 @@
     const now = () => ({ provider: $('aiprov').value, key: trim($('aikey').value), model: trim($('aimodel').value), url: trim($('aiurl').value), keep: $('aikeep').checked });
     const show = (c) => {
       const p = P[$('aiprov').value]; const sh = $('aiprov').value === 'shared', sv = window.GFServer.load(); $('aiurlrow').hidden = $('aiprov').value !== 'custom' && !sh; $('aimodrow').hidden = $('ailist').hidden = sh; d.querySelector('label[for=aikey]').textContent = sh ? 'Access code' : 'API key'; d.querySelector('label[for=aikeep]').hidden = sh;
-      $('aiurl').value = sh ? (sv ? sv.url : '') : (c && c.url) || P.custom.url; $('aikey').value = sh ? (sv ? sv.code : '') : (c && c.key) || ''; $('aimodel').value = (c && c.model) || p.model; $('aimodels').innerHTML = '';
+      $('aiurl').value = sh ? (sv ? sv.url : window.GFServer.home()) : (c && c.url) || P.custom.url; $('aikey').value = sh ? (sv ? sv.code : '') : (c && c.key) || ''; $('aimodel').value = (c && c.model) || p.model; $('aimodels').innerHTML = '';
       $('aikeys').innerHTML = p.keys ? '<a href="' + p.keys + '" target="_blank" rel="noopener">Get a key</a>' : sh ? 'The person who runs the server gives you the address and the code. You need no key of your own.' : 'Leave empty if the server needs none. For Ollama, start it with OLLAMA_ORIGINS=' + location.origin;
       say('');
     };
@@ -198,7 +198,7 @@
       if (c.provider === 'custom' && !/^https?:\/\/[^/]/.test(c.url)) return say('Enter an address that starts with https:// or http://.');
       $('aisave').disabled = true; say('Testing…');
       if (c.provider === 'shared') { c.url = c.url.replace(/\/+$/, ''); if (!window.GFServer.okUrl(c.url)) { $('aisave').disabled = false; return say('Enter an address that starts with https://.'); }
-        try { const me = await window.GFServer.call('/v1/me', { creds: { url: c.url, code: c.key } }), old = window.GFServer.load(); window.GFServer.save({ url: c.url, code: c.key, name: me.name, sync: !!(old && old.sync && old.url === c.url && old.code === c.key) }); useServer(); } catch (e) { say(e.message); $('aisave').disabled = false; } return; }
+        try { const me = await window.GFServer.call('/v1/me', { creds: { url: c.url, code: c.key } }), old = window.GFServer.load(); if (me.ai === false) { $('aisave').disabled = false; return say('This server does not answer AI questions, so nothing was changed. Choose another AI.'); } window.GFServer.save({ url: c.url, code: c.key, name: me.name, sync: !!(old && old.sync && old.url === c.url && old.code === c.key) }); useServer(); } catch (e) { say(e.message); $('aisave').disabled = false; } return; }
       try { await complete(c, 'Reply with the single word: ready'); save(c); say('Connected.'); location.reload(); } catch (e) { say(e.code === 'rate_limited' ? 'The key works, or the account has no credit left: ' + e.message : e.message); $('aisave').disabled = false; }
     };
     d.addEventListener('keydown', (ev) => ev.stopPropagation()); d.addEventListener('close', () => d.remove()); window.GFKeep(d);

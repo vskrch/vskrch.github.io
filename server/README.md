@@ -14,9 +14,27 @@ Optional. It gives the people you invite AI answers and outfit pictures with one
 
 Also set a hard spending limit at the AI provider. This one counts with the prices that you enter.
 
-## Set up (about 15 minutes)
+## Set up on Vercel
 
-You need a Cloudflare account and Node 22 or newer.
+The app and this server on one address, with the data in Postgres. One project of the repository root: `vercel.json` builds the app (`scripts/vercel.mjs`) and sends `/v1/*`, `/admin/*`, `/mcp` and `/health` to `api/index.mjs`.
+
+```sh
+npm install                                # in the root of the repository
+npx vercel link
+npx vercel integration add neon            # a Postgres database; sets DATABASE_URL
+openssl rand -base64 32                    # keep it: this is the admin token
+npx vercel env add ADMIN_TOKEN production --sensitive
+npx vercel env add MONTH_LIMIT production  # US dollars for everybody together in a month, such as 10
+npx vercel deploy --prod
+```
+
+Sync and the MCP connector work with that. For the shared AI, also set `AI_KEY`, `AI_PROVIDER`, `AI_MODEL`, `PRICE_IN` and `PRICE_OUT`, and what you want of `IMAGE_PROVIDER`, `IMAGE_PRICE`, `IMAGE_KEY` and `SEARCH_PRICE` (the table of `wrangler.jsonc` explains each), then deploy again. `ORIGIN` lists other websites that may use the server; its own address always may.
+
+Invite people as below, with `GF_SERVER=https://<your site>` and `GF_PAGE=https://<your site>/`. `/health` answers 200 when the database does. The tables are made at the first request; a later change of them needs its own step. A request can hold at most 4.5 MB on Vercel.
+
+## Set up on Cloudflare (about 15 minutes)
+
+You need a Cloudflare account and Node 22 or newer. `npm test` also starts a temporary Postgres for the tests of the Vercel version (run `npm install` in the root of the repository first).
 
 ```sh
 cd server

@@ -63,7 +63,7 @@ because of the network. Tests: `node --test tests/*.test.mjs`.
 - The root site deliberately has no service worker: it must not control `/Piano/` or `/Quintara/`. `/wearabouts/` has its own, scoped to that folder.
 - Wearabouts is plain scripts in `public/wearabouts/js/` (the map is at the top of its `index.html`). `scripts/wearabouts.mjs` scales its style sheet and stamps every file with its hash into the service worker, so an installed copy changes from one whole version to the next and never mixes two.
 - `local/` runs Wearabouts on your own computer, with the AI of your ChatGPT plan. See [local/README.md](local/README.md).
-- `server/` is optional: a Cloudflare Worker that shares one AI key behind access codes and syncs closets. See [server/README.md](server/README.md). It is not part of the Pages build.
+- `server/` is optional: it shares one AI key behind access codes, syncs closets and is the MCP connector. It runs on Vercel together with the app (`vercel.json`, `api/`, `scripts/vercel.mjs`) or as a Cloudflare Worker. See [server/README.md](server/README.md). It is not part of the Pages build.
 - `public/` is copied to the site root as is (favicon, social preview image, `robots.txt`). `brand/` holds the SVG
   sources for `public/og.png` and `public/apple-touch-icon.png`, rendered with
   `sips -s format png brand/og.svg --out public/og.png` (and likewise for the touch icon).

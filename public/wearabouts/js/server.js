@@ -1,11 +1,50 @@
 /* The optional server (folder server/ of the repository): one shared AI key behind personal access codes, and the closet on several devices.
-   window.GFServer: load, save, forget, call. window.GFSync: now, state. */
+   window.GFServer: load, save, forget, call, home. window.GFSync: now, state. window.GFConnect: the parts that need no browser. */
+(function (g) {
+  'use strict';
+  const okUrl = (u) => /^https:\/\/[^/?#\s]+(\/[^?#\s]*)?$/.test(u) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(u);
+  const bare = (u) => u.replace(/\/+$/, '');
+
+  /* what a person pasted: an access code, or a whole invitation link. home: the only server that is accepted here, or '' for any.
+     -> { url, code } (url is '' for a bare code without a home) or { error } */
+  function readInvite(text, home) {
+    const t = String(text || '').trim(), broken = { error: 'This invitation link is not complete. Copy the whole link again.' };
+    if (!t) return { error: 'Enter your access code, or paste your invitation link.' };
+    if (!t.includes('#join=')) return /^[\w-]+$/.test(t) ? { url: home || '', code: t } : { error: 'This is not an access code or an invitation link. Copy it again.' };
+    const m = /#join=([^~\s]+)~([\w-]+)$/.exec(t); if (!m) return broken;
+    let url, far; try { url = bare(decodeURIComponent(m[1])); far = new URL(url); } catch (e) { return broken; }
+    if (!okUrl(url)) return broken;
+    if (home && bare(far.href) !== home) return { error: 'This link is for another server: ' + far.host + '. Ask for a link to this one, or press “Use another server”.' };
+    return { url: home || url, code: m[2] };
+  }
+
+  /* how each AI app is connected. url: the address of the MCP server. Every step is { text, copy: [[label, value]] }.
+     The names of the menus of other companies change, so they are few and careful. */
+  function apps(url, key) {
+    const one = url + '/' + key, head = 'Authorization: Bearer ' + key, step = (text, ...copy) => ({ text, copy });
+    return [
+      { id: 'claude', name: 'Claude', steps: [step('In Claude, open Settings, then Connectors, and add a custom connector.'), step('Name it Wearabouts and paste this address. It holds the key, so leave any sign-in fields empty.', ['Address with the key', one]), step('Turn the connector on in a chat.')] },
+      { id: 'chatgpt', name: 'ChatGPT', steps: [step('In ChatGPT on the web, open Settings and look for Apps or Connectors. Some plans need developer mode first.'), step('Create a custom connector named Wearabouts with this address. For sign-in, choose no authentication.', ['Address with the key', one]), step('Select it in a chat.')] },
+      { id: 'code', name: 'Claude Code', steps: [step('Run this in a terminal.', ['Command', 'claude mcp add --transport http wearabouts ' + url + ' --header "' + head + '"']), step('Start Claude Code and type /mcp to check that wearabouts is connected.')] },
+      { id: 'cursor', name: 'Cursor', steps: [step('In Cursor, open the settings for MCP and add a server. This opens the file mcp.json.'), step('Put this in the file and save it. If the file already has servers, add only the wearabouts part.', ['Text for mcp.json', JSON.stringify({ mcpServers: { wearabouts: { url, headers: { Authorization: 'Bearer ' + key } } } }, null, 2)])] },
+      { id: 'muse', name: 'Muse', steps: [step('Send this message in a Muse chat.', ['Message for Muse', 'Create a custom connector called Wearabouts for the MCP server at ' + url + ' (streamable HTTP). It needs an API key in the header "Authorization: Bearer <key>". Ask me for the key in your secure prompt.']), step('When Muse asks for the key in its secure prompt, paste this.', ['Key', key])] },
+      { id: 'other', name: 'Other', steps: [step('If the app can send a header, use this address and this header.', ['Address', url], ['Header', head]), step('If it has only one field for an address, use this one. It holds the key.', ['Address with the key', one])] },
+    ];
+  }
+  g.GFConnect = { okUrl, readInvite, apps };
+})(globalThis);
+
 (function () {
   'use strict';
-  const KEY = 'styler-booth-server';
-  const okUrl = (u) => /^https:\/\/[^/?#\s]+(\/[^?#\s]*)?$/.test(u) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(u);
+  if (typeof window === 'undefined') return; // the tests load only the part above
+  const KEY = 'styler-booth-server', okUrl = window.GFConnect.okUrl;
+  /* this website is also the server, when the build said so in the page */
+  const home = () => (document.querySelector('meta[name="wearabouts-server"][content="same-origin"]') ? location.origin : '');
   const load = () => { try { const c = JSON.parse(localStorage.getItem(KEY) || 'null'); return c && okUrl(c.url) && c.code ? c : null; } catch (e) { return null; } };
-  const save = (c) => localStorage.setItem(KEY, JSON.stringify({ url: c.url, code: c.code, name: c.name || '', sync: !!c.sync }));
+  const save = (c) => {
+    const was = load(); if (was && (was.url !== c.url || was.code !== c.code) && window.GFStore) window.GFStore.del('syncbase'); // another account: what was last synced says nothing about it
+    localStorage.setItem(KEY, JSON.stringify({ url: c.url, code: c.code, name: c.name || '', sync: !!c.sync }));
+  };
   const forget = () => { try { localStorage.removeItem(KEY); } catch (e) {} if (window.GFStore) window.GFStore.del('syncbase'); };
   async function call(path, o) {
     o = o || {}; const c = o.creds || load(); if (!c) throw Object.assign(new Error('Not signed in to a server.'), { code: 'not_granted' });
@@ -14,9 +53,9 @@
     catch (e) { throw Object.assign(new Error('No answer from ' + new URL(c.url).host + '. Check the connection and the address.'), { code: o.signal && o.signal.aborted ? 'cancelled' : 'offline' }); }
     let d = null; try { d = await r.json(); } catch (e) {}
     if (r.ok && d) return d;
-    const er = (d && d.error) || {}; throw Object.assign(new Error(er.message || 'The server answered with status ' + r.status + '.'), { status: r.status, data: d, code: r.status === 401 ? 'not_granted' : r.status === 402 || r.status === 429 ? 'rate_limited' : er.code || 'failed' });
+    const er = (d && d.error) || {}; throw Object.assign(new Error(er.message || (r.status === 413 && !d ? 'These pictures are too large for the server. Use fewer or smaller ones.' : 'The server answered with status ' + r.status + '.')), { status: r.status, data: d, code: r.status === 401 ? 'not_granted' : r.status === 402 || r.status === 429 ? 'rate_limited' : er.code || 'failed' });
   }
-  window.GFServer = { load, save, forget, call, okUrl };
+  window.GFServer = { load, save, forget, call, okUrl, home };
 
   /* ---- sync: the profile is joined three ways (js/merge.js), a picture is sent only when it changed ---- */
   const st = { busy: false, at: 0, err: '', again: false }; let timer = 0;
@@ -65,8 +104,14 @@
   window.addEventListener('gf-ready', () => {
     const m = /^#join=(.+)~([\w-]+)$/.exec(location.hash); if (!m) return; history.replaceState(null, '', location.pathname + location.search);
     let url = ''; try { url = decodeURIComponent(m[1]); } catch (e) {} if (!okUrl(url)) return;
-    const d = window.GFBox('joinbox', 'Sign in', '<p>This link signs you in to the Wearabouts server <b></b>.</p><p>It gives you AI answers without a key of your own. The words and photos that you give the AI go through this server. Continue only if you know who sent you the link.</p><p class="say" role="status"></p><div class="acts-row"><button type="button" class="btn solid" data-yes>Sign in</button></div>');
+    const d = window.GFBox('joinbox', 'Sign in', '<p>This link signs you in to the Wearabouts server <b></b>.</p><p>Then your closet can be the same on your devices, if you turn sync on. If this server has a shared AI, you can use it without a key of your own, and the words and photos that you give the AI go through this server. Continue only if you know who sent you the link.</p><p class="say" role="status"></p><div class="acts-row"><button type="button" class="btn solid" data-yes>Sign in</button></div>');
     d.querySelector('b').textContent = new URL(url).host;
-    d.querySelector('[data-yes]').onclick = async (ev) => { ev.target.disabled = true; try { const me = await call('/v1/me', { creds: { url, code: m[2] } }); save({ url, code: m[2], name: me.name }); window.GoFigureAI.useServer(); } catch (e) { d.querySelector('.say').textContent = e.message; ev.target.disabled = false; } };
+    d.querySelector('[data-yes]').onclick = async (ev) => {
+      const b = ev.target; b.disabled = true;
+      try {
+        const me = await call('/v1/me', { creds: { url, code: m[2] } }), old = load(); save({ url, code: m[2], name: me.name, sync: !!(old && old.sync && old.url === url && old.code === m[2]) });
+        d.close(); if (!window.GoFigureBackup.joined(me, true)) window.GoFigureBackup.open(); // the next step: the switch for sync
+      } catch (e) { d.querySelector('.say').textContent = e.message; b.disabled = false; b.focus(); }
+    };
   });
 })();

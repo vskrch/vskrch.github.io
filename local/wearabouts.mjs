@@ -5,9 +5,6 @@
 // https://developers.openai.com/siwc/token-sharing-open-source
 // The tokens stay in ~/.wearabouts/chatgpt.json on this computer. The page never sees them, and nothing here is reachable from another computer.
 import http from 'node:http';
-import https from 'node:https';
-import { lookup } from 'node:dns';
-import { BlockList, isIPv6 } from 'node:net';
 import { createHash, createPublicKey, randomBytes, randomUUID, verify } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -16,6 +13,8 @@ import { fileURLToPath } from 'node:url';
 import { scaleCss } from '../scripts/wearabouts.mjs';
 import { readShop } from '../server/src/reader.mjs';
 import { mcp, Say } from '../server/src/mcp.mjs';
+import { shopGet } from '../server/src/net.mjs';
+export { isHome, shopGet } from '../server/src/net.mjs';
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../public/wearabouts');
 const SCOPES = 'openid profile email offline_access resource.invoke chatgpt.tokens.use.direct', PLAN = 'chatgpt.tokens.use.direct';
@@ -54,12 +53,6 @@ function fault(status, code, message) {
   if (status === 401) return new Fault(401, 'not_granted', 'ChatGPT asks you to sign in again.');
   return Object.assign(new Fault(502, 'failed', String(message || 'ChatGPT could not answer.').slice(0, 300)), { form: status === 400 });
 }
-
-/* a shop is on the public internet. The address is checked at the moment of the connection, so that no name can lead to this computer or its network */
-const HOME = new BlockList(); for (const [a, n] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['224.0.0.0', 3]]) HOME.addSubnet(a, n, 'ipv4'); for (const [a, n] of [['::', 127], ['64:ff9b::', 96], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8]]) HOME.addSubnet(a, n, 'ipv6');
-export const isHome = (ip) => { const m = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip); return m ? HOME.check(m[1], 'ipv4') : HOME.check(ip, isIPv6(ip) ? 'ipv6' : 'ipv4') || /^::ffff:/i.test(ip); };
-const safeLookup = (host, o, cb) => lookup(host, { ...o, all: true }, (e, list) => { if (e) return cb(e); const ok = list.filter((x) => !isHome(x.address)); if (!ok.length || ok.length < list.length) return cb(new Error('not a public address')); if (o.all) cb(null, ok); else cb(null, ok[0].address, ok[0].family); });
-export const shopGet = (url, { headers, signal }) => new Promise((ok, no) => { https.get(url, { headers: { ...headers, 'accept-encoding': 'identity' }, signal, lookup: safeLookup }, (r) => ok({ status: r.statusCode, ok: r.statusCode >= 200 && r.statusCode < 300, headers: { get: (k) => r.headers[k] ?? null }, body: Object.assign(r, { cancel: async () => { r.destroy(); } }) })).on('error', no); });
 
 export async function start({ port = 1455, dir = path.join(homedir(), '.wearabouts'), auth = 'https://auth.openai.com', api = 'https://api.openai.com/v1', log = console.log } = {}) {
   const file = path.join(dir, 'chatgpt.json'), resource = 'https://api.openai.com/v1'; let rec = {}, refreshing = null; const pending = new Map();

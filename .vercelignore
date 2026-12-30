@@ -1,0 +1,14 @@
+# Not needed to build the app (scripts/vercel.mjs) or to run its server (api/). A leading slash keeps server/src in.
+node_modules
+.env*
+.apex
+.agents
+/tests
+/docs
+/dist
+/dist-vercel
+/brand
+/local
+/src
+/server/test
+/server/.wrangler

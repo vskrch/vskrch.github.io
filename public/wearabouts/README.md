@@ -4,7 +4,7 @@
 
 Wearabouts is a free web app that dresses a 3D figure in the clothes you own. It reads the real forecast, picks an outfit from your closet, and shows it on a figure with your measurements, your skin colour and, if you like, your face. It installs like an app, works offline, and needs no account.
 
-**Open it: https://vskrch.github.io/wearabouts/** (Chrome recommended)
+**Open it: https://wearabouts-app.vercel.app** (with sync and the MCP connector, by invitation) or https://vskrch.github.io/wearabouts/ (Chrome recommended)
 
 ![The closet screen with an outfit on the 3D figure](../../assets/projects/wearabouts/cover.webp)
 
@@ -93,7 +93,7 @@ Connect an AI, and it goes shopping for you, on any site you name.
 ### Backup, sync and offline
 
 - Save everything to one file and restore it, or add only its clothes. Your AI key and your face are never in it.
-- Optional sync between devices, with a small [server](../../server/) that you or a friend runs. Changes from two devices are joined, not overwritten.
+- Optional sync between devices, with a small [server](../../server/) that you or a friend runs. Sign in under **Backup and sync** with your access code or your invitation link, then turn sync on: it is off until you do. Where the website is also the server, only the code is asked. Changes from two devices are joined, not overwritten.
 - After the first visit it opens without a connection. A new version is installed whole or not at all.
 - **Delete everything** removes it all, on the server too.
 
@@ -146,13 +146,19 @@ It cannot delete anything, and it cannot spend your AI limit.
 
 **Set it up.** It needs a deployed [Wearabouts server](../../server/README.md), because an AI chat cannot reach into your browser.
 
-1. In Wearabouts, open the menu at the top right, then **Backup and sync**. Sign in to your server and turn on sync.
-2. Press **Make a connector**. Copy the address and the key.
-3. Add it to the AI app:
-   - **Muse:** send the message that Wearabouts gives you. Muse builds a custom connector and asks for the key by itself.
-   - **Apps with a header field:** address `https://<your server>/mcp`, header `Authorization: Bearer <key>`.
-   - **Apps with only an address field:** use the third address, which holds the key. Treat it like a password.
-4. **End the connector** in Wearabouts stops the key at once.
+1. In Wearabouts, open the menu at the top right, then **Backup and sync**. Sign in with your code or invitation link and turn on sync.
+2. Press **Connect an AI app** and choose your app.
+3. Copy what is shown and follow the two or three steps. The key is shown only then, and it works like a password.
+
+| App | What you copy |
+| --- | --- |
+| **Claude**, **ChatGPT** | One address that holds the key, for a custom connector without sign-in |
+| **Claude Code** | A `claude mcp add` command |
+| **Cursor** | The text for `mcp.json` |
+| **Muse** | A message to send, then the key when Muse asks for it |
+| **Other apps** | The address and the header `Authorization: Bearer <key>`, or the one address |
+
+**Make a new key** stops the old one. **End the connector** stops the key at once. The names of the menus in other apps change.
 
 The code is [`js/mcp.mjs`](js/mcp.mjs). It speaks protocol revision 2026-07-28 and the older ones back to 2025-03-26, and is tested with the official MCP clients. It has no OAuth sign-in yet, so an app that accepts only OAuth cannot use it, and it is not in the public directory of any AI app.
 
@@ -183,7 +189,7 @@ Plain HTML, CSS and JavaScript. No framework and no packages in the browser. The
 | `js/store.js`, `backup.js`, `merge.js`, `server.js` | Pictures in the browser, backup, joining two closets, sync |
 | `sw.js`, `js/pwa.js` | Offline copy and updates |
 | [`local/`](../../local/) | Wearabouts on your computer, with your ChatGPT plan |
-| [`server/`](../../server/) | Optional Cloudflare Worker: shared AI, limits, sync, MCP connector |
+| [`server/`](../../server/) | Optional server for Vercel or Cloudflare: shared AI, limits, sync, MCP connector |
 | [`tests/`](../../tests/), [`server/test/`](../../server/test/) | Tests. The first run before every release |
 
 ## Accessibility
