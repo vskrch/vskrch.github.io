@@ -60,3 +60,21 @@ test('merge: diary days and trips from two devices are joined', () => {
   const m = merge(base, { updated: 2, diary: [e('2027-01-01', 'a'), e('2027-01-02', 'b')], plans: [{ id: 'tabc', ticks: ['x'] }] }, { updated: 3, diary: [e('2027-01-03', 'c')], plans: [{ id: 'tabc', ticks: [] }, { id: 'tdef', ticks: [] }] }).me;
   assert.deepEqual(m.diary.map((x) => x.id), ['2027-01-02', '2027-01-03']); assert.deepEqual(m.plans.map((x) => [x.id, x.ticks.length]), [['tabc', 1], ['tdef', 0]]);
 });
+test('try-on: the words for a chat speak of one sheet, keep the rules of the edit, and stay short', () => {
+  const c = T.clean([{ name: 'Jeans', kind: 'trousers' }, { name: 'Shirt', kind: 'top', pic: 'AA' }]), s = T.chatPrompt(c);
+  assert.match(s, /^The picture has my photo on the left and the clothes on the right, with numbers\. Make one new picture: only my photo, with me in these clothes, not the sheet\./);
+  assert.match(s, /- Number 1: Shirt \(top\)\n- Jeans \(trousers\)/);
+  for (const part of ['Keep the same face, hair, skin, body shape', 'background', 'copy that real garment', 'opaque, everyday clothing', 'slimmer, younger', 'Add no text']) { assert.ok(s.includes(part), part); assert.ok(T.prompt(c).includes(part), part); }
+  const bare = T.chatPrompt(T.clean([{ name: 'Jeans', kind: 'trousers' }, { name: 'Shirt', kind: 'top' }]));
+  assert.match(bare, /- Number 1: Jeans \(trousers\)\n- Number 2: Shirt \(top\)/); assert.doesNotMatch(bare, /on the right/);
+  const long = T.clean(Array.from({ length: 10 }, () => ({ name: 'W'.repeat(60), kind: 'layer', hem: 'waist', sleeve: 'short', hex: '#ffffff', pic: 'AA' })));
+  assert.ok(T.chatPrompt(long).length <= 1800, String(T.chatPrompt(long).length));
+  assert.throws(() => T.chatPrompt(T.clean([{ name: 'Red bikini', kind: 'top' }])), /cannot be tried/);
+});
+test('try-on: through OpenRouter the photo goes first, and only a picture comes back', () => {
+  const b = T.openrouter('google/gemini-3.1-flash-image', 'words', 'PHOTO', ['A', 'B'], 'tall');
+  assert.deepEqual(b, { model: 'google/gemini-3.1-flash-image', prompt: 'words', input_references: ['PHOTO', 'A', 'B'].map((x) => ({ type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + x } })), aspect_ratio: '2:3', resolution: '1K' });
+  assert.equal(T.openrouter('m', 'x', 'a', [], 'wide').aspect_ratio, '3:2'); assert.equal(T.openrouter('m', 'x', 'a', [], 'square').aspect_ratio, '1:1');
+  for (const t of ['image/png', 'image/jpeg', 'image/webp']) assert.deepEqual(T.answer('openrouter', { data: [{ b64_json: 'AA', media_type: t }] }), { type: t, data: 'AA' });
+  for (const r of [null, {}, { data: [] }, { data: [{ b64_json: 'AA' }] }, { data: [{ b64_json: 'AA', media_type: 'image/svg+xml' }] }, { data: [{ b64_json: 'AA', media_type: 'text/html' }] }, { data: [{ url: 'https://x.test/a.png', media_type: 'image/png' }] }]) assert.throws(() => T.answer('openrouter', r), /no picture/);
+});

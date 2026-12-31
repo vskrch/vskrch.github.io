@@ -448,11 +448,11 @@ describe('An own space', { concurrency: 6 }, () => {
     for (const who of [await invited(s), await guest(s, c)]) { await seed(c, who, MOST); assert.equal((await setPic(s, who, 'p1', 500000)).status, 200); assert.equal(await has(c, who), MOST + 500000); }
   }));
 
-  test('an own space reads 10 shop pages a minute, others 60', async () => {
+  test('an own space reads 40 shop pages a minute, others 60', async () => {
     const seen = [], SHOP_GET = async (url) => { seen.push(url); return new Response('<title>Coat</title>', { headers: { 'content-type': 'text/html' } }); };
     await world(async (s, c) => {
       const shop = (who, i, n) => c.all[i % 2].call('/v1/shop', { bearer: who.code, json: { url: `https://www.shop-of-a-test.com/products/coat-${n}` } }), [g, h] = [await space(s, c), await space(s, c)];
-      const mine = await times(16, (i) => shop(g, i, 'g')); assert.deepEqual(tally(mine), { 200: 10, 429: 6 }, mine[0].text); for (const r of mine) if (r.status === 429) fault(r, 429, 'rate_limited'); assert.equal(seen.length, 10);
+      const mine = await times(46, (i) => shop(g, i, 'g')); assert.deepEqual(tally(mine), { 200: 40, 429: 6 }, mine[0].text); for (const r of mine) if (r.status === 429) fault(r, 429, 'rate_limited'); assert.equal(seen.length, 40);
       assert.equal((await shop(h, 0, 'h')).status, 200); for (const who of [await invited(s), await guest(s, c)]) assert.deepEqual(tally(await times(64, (i) => shop(who, i, 'o'))), { 200: 60, 429: 4 });
     }, { n: 2, env: { SHOP_GET } });
   });

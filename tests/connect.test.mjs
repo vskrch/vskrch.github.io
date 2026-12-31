@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import '../public/wearabouts/js/server.js';
+import '../public/wearabouts/js/shopkit.js';
 
 const { readInvite, apps, okUrl } = globalThis.GFConnect;
 const HOME = 'https://closet.example', link = (server, code = 'abc_DEF-123') => `https://closet.example/#join=${encodeURIComponent(server)}~${code}`;
@@ -89,9 +90,27 @@ test('the words for ChatGPT and Muse', () => {
   const p = C.askPrompt('  Dinner on\nFriday & later ');
   assert.ok(p.startsWith('Dinner on Friday & later\n\n'));
   for (const w of ['Wearabouts', 'closet', 'forecast', 'try_outfit', 'save_outfit']) assert.match(p, new RegExp(w));
+  assert.match(p, /at once with save_outfit/, 'the app waits for it');
   assert.equal(new URL(C.askUrl('chatgpt', p)).searchParams.get('q'), p);
-  assert.equal(C.askUrl('muse', p), 'https://muse.ai/');
+  assert.equal(new URL(C.askUrl('muse', p)).searchParams.get('prompt'), p);
+  assert.equal(C.askUrl('muse', 'x'.repeat(5000)), 'https://muse.ai/', 'a long question is only copied');
   assert.ok(C.askPrompt('x'.repeat(900)).length < 500);
+});
+test('the words for an AI that shops: the whole question, an answer to copy, the connector only as an extra', () => {
+  const p = C.shopPrompt('QUESTION', false), q = C.shopPrompt('QUESTION', true);
+  assert.ok(p.startsWith('QUESTION\n\n')); assert.match(p, /one code block/); assert.match(p, /do not let my app show/); assert.doesNotMatch(C.shopPrompt('QUESTION', false, true), /do not let my app show/); assert.match(p, /Do not buy/); assert.doesNotMatch(p, /connector/);
+  assert.match(q, /pick_for_me/); assert.match(q, /the code block is enough/); assert.equal(new URL(C.askUrl('chatgpt', q)).searchParams.get('q'), q);
+});
+test('a connected chat gets a short question that starts with the connector, and sends the products itself', () => {
+  const q = C.linkedPrompt(globalThis.GFShop.askLinked({ want: 'Dinner on Friday', shops: '', place: 'Canada', budget: '100 CAD', sizes: 'M', today: '2026-12-30' }), false);
+  assert.match(q, /^Use my Wearabouts connector/);
+  for (const w of ['get_closet', 'pick_for_me', 'Dinner on Friday', 'Canada', '100 CAD', 'My sizes: M', '2026-12-30', 'any trustworthy shop', 'Do not buy', 'one code block']) assert.ok(q.includes(w), w);
+  assert.ok(q.indexOf('get_closet') < q.indexOf('pick_for_me')); assert.ok(new URL(C.askUrl('muse', q)).searchParams.get('prompt') === q, 'short enough for the link');
+  const named = C.linkedPrompt(globalThis.GFShop.askLinked({ want: 'jeans', shops: 'zara.com' }), true); assert.match(named, /only zara\.com/); assert.doesNotMatch(named, /Large chains/);
+});
+test('which chats are connected', () => {
+  assert.deepEqual(C.linkedTo([{ known: 'Muse', host: 'muse.ai' }]), ['muse']); assert.deepEqual(C.linkedTo([{ known: '', name: 'Muse', host: 'x.example' }, { known: 'ChatGPT', host: 'chatgpt.com' }]), ['chatgpt', 'muse']);
+  assert.deepEqual(C.linkedTo([{ known: 'Claude', host: 'claude.ai' }]), []); assert.deepEqual(C.linkedTo(undefined), []);
 });
 test('a known app is named; another one is quoted', () => {
   assert.equal(C.appName({ known: 'ChatGPT', name: 'x' }), 'ChatGPT');

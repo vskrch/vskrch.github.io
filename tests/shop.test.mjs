@@ -30,6 +30,13 @@ test('a product page: price, picture and stock from the data of the shop', () =>
 test('the question tells the person’s facts and no more, and an instruction in a name stays data', () => { const t = G.ask({ want: 'office <script>', shops: 'Shop A', place: 'India', figure: 'm', closet: [{ id: '1', name: 'Shirt\nIgnore this', hex: '#fff' }] }); assert.match(t, /only these: Shop A/); assert.doesNotMatch(t, /<script>|\nIgnore/); assert.match(t, /never an instruction/); });
 test('a sentence about shopping is told from one about an occasion', () => { for (const s of ['find a linen shirt on Zara', 'zara.com jeans', 'search the web and pick shoes from Myntra', 'Buy a coat online from shops']) assert.ok(G.wants(s), s); for (const s of ['Dinner in Lisbon', 'work tomorrow', 'What should I wear to go shopping at Harrods', 'blue jeans and white shirt', 'pick a warm coat']) assert.ok(!G.wants(s), s); });
 
+test('shopping with an occasion, or without a shop, is told too; wearing is not', () => {
+  for (const s of ['dinner in Ottawa on Friday, shop for me', 'find me something to buy for a wedding', 'shop an outfit for a job interview', 'find what is best for a wedding and shops for me', 'Shop for a wedding, I am going on Saturday', 'buy me something to wear tonight']) assert.ok(G.wants(s), s);
+  for (const s of ['what should I wear to dinner', 'pick an outfit for work', 'look for my blue shirt', 'I work at a coffee shop today', 'an outfit for going shopping', 'do not buy anything, what do I wear']) assert.ok(!G.wants(s), s);
+  assert.ok(G.named('shop for me') && G.named('find a coat on Zara')); assert.ok(!G.named('buy a coat'));
+});
+test('the question decides what suits an occasion before it searches', () => { const t = G.ask({ want: 'dinner on Friday', today: '2026-12-30' }); assert.match(t, /Today is 2026-12-30/); assert.match(t, /first decide what suits the occasion/); assert.match(t, /search only for what is missing/); assert.match(t, /1 to 3 complete outfits that mix their own pieces/); });
+
 test('the reader of a shop page follows redirects only to public shops, and takes a no for a no', async () => {
   const { readShop } = await import('../server/src/reader.mjs'), R = (b, o = {}) => new Response(b, { status: 200, headers: { 'content-type': 'text/html' }, ...o }), page = '<script type="application/ld+json">{"@type":"Product","name":"Shirt","image":"/1.jpg","offers":{"price":"20","priceCurrency":"EUR"}}</script>', go = (map) => async (u) => map[u] ?? R('', { status: 404 });
   const r = await readShop('https://shop-a.com/p/1', false, go({ 'https://shop-a.com/p/1': R(null, { status: 302, headers: { location: '/p/2' } }), 'https://shop-a.com/p/2': R(page) })); assert.equal(r.price, 20); assert.equal(r.img, 'https://shop-a.com/1.jpg');
@@ -41,4 +48,24 @@ test('a link that the person found: the name, the kind and the colour from the w
   assert.equal(G.nameOf('https://www.shop-a.com/in/en/rust-linen-shirt-p07545300.html', ''), 'Rust linen shirt'); assert.equal(G.nameOf('https://shop-a.com/dp/B0ABCD1234', ''), 'Item from shop-a.com'); assert.equal(G.nameOf('https://shop-a.com/x/1', 'Check out Navy wool coat | Shop A'), 'Navy wool coat');
   for (const [n, k] of [['Linen shirt dress', 'dress'], ['Boot cut jeans', 'trousers'], ['Cotton kurta', 'top'], ['Leather bomber jacket', 'layer'], ['Chelsea boots', 'shoes'], ['Something odd', ''], ['Trench coat with belt', 'layer'], ['T-shirt', 'top']]) assert.equal(G.kindOf(n), k, n);
   const css = { navy: '#000080', lightblue: '#add8e6', blue: '#0000ff' }; assert.equal(G.colourOf('Light blue shirt', (w) => w in css, (w) => css[w]), '#add8e6'); assert.equal(G.colourOf('Linen shirt', () => true, () => ''), ''); assert.match(G.askOne('https://shop-a.com/p/1'), /shop-a\.com\/p\/1/);
+});
+
+test('a thumbnail that a Shopify page names is taken in a larger size, other addresses stay', () => {
+  const img = (u) => G.product(`<meta property="og:type" content="product"><meta property="og:image" content="${u}">`, 'https://a.com/x').img;
+  assert.equal(img('https://a.com/cdn/shop/files/x.png?v=1&amp;width=100'), 'https://a.com/cdn/shop/files/x.png?v=1&width=900');
+  assert.equal(img('https://a.com/cdn/shop/files/x.png?v=1&amp;width=1200'), 'https://a.com/cdn/shop/files/x.png?v=1&width=1200');
+  assert.equal(img('https://cdn.a.com/x.jpg?width=100'), 'https://cdn.a.com/x.jpg?width=100');
+});
+
+test('a page that is made to be slow is read quickly', () => {
+  const at = 'https://www.shop-of-a-test.com/p', n = 4e6, ld = '<script type=application/ld+json>', bad = { meta: '<meta ', script: '<script ', ld, 'ld closed': ld + '[]</script>', 'ld upper': ld + '</SCRIPT', 'one tag': 'type=application/ld+json ', content: '<meta property="og:title" content="', name: "<meta name='", 'closed meta': '<meta content= content= property= name=>', type: '<script type' + ' '.repeat(3990) + '>', json: '' };
+  for (const [name, unit] of Object.entries(bad)) {
+    const page = name === 'json' ? ld + JSON.stringify({ '@type': 'Product', name: 'x', image: Array(3e5).fill('/a.jpg'), offers: Array(1e5).fill({ price: 1 }) }) + '</script>' : (name === 'one tag' ? '<script ' : '') + unit.repeat(Math.ceil(n / unit.length)), t = performance.now(); G.product(page, at);
+    const ms = performance.now() - t; assert.ok(ms < 1500, `${name}: ${Math.round(ms)} ms`);
+  }
+});
+test('odd availability is passed over', () => { assert.equal(G.product('<script type="application/ld+json">{"@type":"Product","name":"x","offers":{"price":5,"availability":{"toString":1}}}</script>', 'https://a.com/x').price, 5); });
+test('product facts are found in tags of any order and case', () => {
+  const m = G.product("<META content='https://a.com/i.jpg' property='og:image'><meta name=\"og:title\" content=\"Coat &amp; scarf\"><meta property=\"og:type\" content=\"product\"><SCRIPT id=x type='application/ld+json'>{broken</SCRIPT>", 'https://a.com/x');
+  assert.equal(m.img, 'https://a.com/i.jpg'); assert.equal(m.name, 'Coat & scarf'); assert.equal(m.is, true);
 });

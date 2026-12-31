@@ -135,6 +135,26 @@
 .pksets li { border-top: 1px solid rgba(0, 0, 0, 0.12); padding: 12px 0; }
 .pkme { height: 64px; border-radius: 8px; }
 .pkbusy { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-weight: 600; }
+.pkmore summary { min-height: 44px; display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; }
+.pkmore summary::before { content: '+'; width: 12px; }
+.pkmore[open] summary::before { content: '\2212'; }
+.pksteps { margin: 0 0 14px; padding-left: 22px; }
+.pksteps li { margin: 0 0 8px; font-weight: 600; }
+.pkalt { display: flex; flex-wrap: wrap; gap: 0 18px; margin: 4px 0 0; }
+#picksbox .pkgrid + * { margin-top: 14px; }
+#picksbox .pkgrid ~ .acts-row { margin: 8px 0 12px; }
+.pkshop { margin: 12px 0 0; }
+.pkshop .btn { min-height: 44px; }
+.pkstrip { margin: 0 0 16px; min-width: 0; }
+.pkshead { display: flex; align-items: center; gap: 10px; }
+.pkshead .st { margin: 0; }
+.pkshead .btn { margin-left: auto; min-height: 44px; }
+.pkstrip ul { list-style: none; display: flex; gap: 10px; margin: 8px 0 0; padding: 4px; overflow-x: auto; }
+.pkstrip li { flex: none; }
+.pkstrip button[data-pkat] { display: block; width: 88px; height: 112px; padding: 0; border: 0; border-radius: 10px; background: #f4f4f4; overflow: hidden; cursor: pointer; }
+.pkstrip button[data-pkat]:focus-visible { outline: 2px solid #000; outline-offset: 2px; }
+.pkth, .pkth .ph { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; }
+.pkth img, .pkth svg, .pkth canvas { max-width: 100%; max-height: 100%; object-fit: contain; }
 .pkhints { display: block; width: 100%; height: 56px; border: 0; margin: 6px 0; }
 .pkbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; border: 1px solid rgba(0, 0, 0, 0.18); border-radius: 14px; padding: 12px 14px; margin: 4px 0 14px; }
 .pkbar .note { margin: 2px 0 0; }
@@ -188,3 +208,32 @@ label:has(+ input.sr:focus-visible), .ms .val[data-edit]:focus-visible, #sheet .
 .gfask .acts-row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 0; }
 .gfask textarea { width: 100%; box-sizing: border-box; font-size: 16px; margin: 0 0 8px; border: 1px solid rgba(0, 0, 0, 0.3); }
 @media (pointer: coarse) { .gfask .btn, .gfconnected .btn { min-height: 44px; } }
+/* js/feedback.js: thumbs, the questions after a press, and what the stylist learned */
+.gfrate { margin: 6px 0; min-width: 0; }
+@media (max-width: 520px) { .pkcard > .gfrate { grid-column: 1 / -1; } }
+.gfwhy .gfrow .btn { max-width: 100%; }
+.gfthumbrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.gfrate .gfthumb { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 1px solid rgba(0, 0, 0, 0.3); border-radius: 50%; background: none; color: inherit; cursor: pointer; }
+.gfrate .gfthumb[aria-pressed="true"], .gfrate .gfthumb[aria-pressed="true"]:hover { background: #111; border-color: #111; color: #fff; }
+.gfwhy { border: 1px solid rgba(0, 0, 0, 0.18); border-radius: 12px; padding: 10px; margin-top: 8px; }
+.gfwhy .gfq { margin: 0; font-weight: 600; }
+.gfwhy .gfrow { margin: 8px 0 4px; }
+.gfrate .btn { min-height: 44px; }
+.gfrate .btn[aria-pressed="true"], #plate .gfrate .btn[aria-pressed="true"]:not(.solid), #plate .gfrate .btn[aria-pressed="true"]:not(.solid):hover, #plate .gfrate .btn[aria-pressed="true"]:not(.solid):active { background: #111; border-color: #111; color: #fff; }
+.gfwhy .lab { display: block; margin-top: 8px; }
+.gfwhy input { display: block; width: 100%; box-sizing: border-box; min-height: 44px; font-size: 16px; margin-top: 4px; }
+.gfnoted { margin: 6px 0 0; font-size: 13px; }
+.gftaste { margin: 14px 0; }
+.gftaste li { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+.gftaste li > span { min-width: 0; overflow-wrap: anywhere; }
+.gftaste .btn { min-height: 44px; }
+
+/* “This outfit on you”: the ways without a key */
+#trybox .btn, #trybox summary { min-height: 44px; }
+#trybox #trypic { max-height: 32dvh; } /* so that the buttons under it are in sight */
+#trybox .acts-row + p, #trybox .acts-row + .link { margin-top: 12px; }
+#trybox summary { display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; margin-top: 12px; }
+#trybox summary::before { content: '+'; width: 12px; } #trybox details[open] summary::before { content: '\2212'; }
+#trybox .link { min-height: 44px; font: inherit; font-weight: 600; text-align: left; }
+#trybox textarea { width: 100%; box-sizing: border-box; resize: vertical; font: 400 13px/1.5 var(--text); padding: 10px; border-radius: 10px; }
+@media (pointer: coarse) { #trybox textarea { font-size: 16px; } #trybox select, #trybox input.field { min-height: 44px; } }

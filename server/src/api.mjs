@@ -113,6 +113,19 @@ async function start(req, env, ledger) {
   return { code };
 }
 
+// one page or picture of a shop: public addresses only (env.SHOP_GET), under its own name
+async function shopPage(req, env, most) {
+  const b = await body(req, 3000); try { return await readShop(b.url, b.image === true, env.SHOP_GET, most); } catch (e) { throw e.status ? new Fault(e.status, e.code, e.message) : e; }
+}
+// the same for a visitor of the app with no account, so that the products an AI chat found show their pictures. SHOP_VISITS: for all visitors in 24 hours, 0 turns it off
+async function visitor(req, env, ledger) {
+  const s = String(env.SHOP_VISITS ?? '').trim(), n = Number(s), all = s === '' || !(n >= 0) ? 5000 : Math.floor(n);
+  if (!all) throw new Fault(401, 'not_granted', 'This access code is not valid.');
+  const no = await ledger.visit(await byIp(req, env.ADMIN_TOKEN, 'visit'), { minute: 40, ip: 400, all }, clock(env));
+  if (no === 'minute') throw new Fault(429, 'rate_limited', 'Too many requests. Wait a minute.'); if (no) throw new Fault(429, 'limit', 'Enough shop pages were read for today. Try again tomorrow.');
+  return shopPage(req, env, 2e6); // a smaller picture than for a person with an account
+}
+
 // the question of the Allow page for someone with no code: it can be read and refused, not allowed
 let spare; // the key of the hashed IP when there is no good ADMIN_TOKEN: of this instance only
 async function question(req, env, ledger, path) {
@@ -182,7 +195,7 @@ async function mine(req, env, ledger, path, me) {
     });
   }
   // one product page or picture of a shop, for the check of a price and for the picture on the figure
-  if (path === '/v1/shop' && req.method === 'POST') { if (!await ledger.slow(`shop:${me.id}`, me.own ? 10 : 60)) throw new Fault(429, 'rate_limited', 'Too many requests. Wait a minute.'); const b = await body(req, 3000); try { return await readShop(b.url, b.image === true, env.SHOP_GET); } catch (e) { throw e.status ? new Fault(e.status, e.code, e.message) : e; } }
+  if (path === '/v1/shop' && req.method === 'POST') { if (!await ledger.slow(`shop:${me.id}`, me.own ? 40 : 60)) throw new Fault(429, 'rate_limited', 'Too many requests. Wait a minute.'); return shopPage(req, env); }
   if (path === '/v1/tryon' && req.method === 'POST') {
     const T = globalThis.GFTry, p = env.IMAGE_PROVIDER; if (!p) throw new Fault(503, 'not_set_up', 'This server makes no pictures.');
     if (!T.MODEL[p]) throw new Fault(503, 'not_set_up', 'The server is not set up yet: IMAGE_PROVIDER must be openai or gemini.');
@@ -257,10 +270,14 @@ export async function handle(req, env) {
       let who = key ? await ledger.chat(await sha(key), clock(env)) : null; if (!who && sent && env.OAUTH === true) who = await access(env, ledger, origin, sent);
       if (!who) return Response.json({ jsonrpc: '2.0', id: null, error: { code: -32001, message: env.OAUTH === true ? 'Sign in again, or make a connector key in Wearabouts: menu, Backup and sync.' : 'Wrong or missing connector key. Make one in Wearabouts: menu, Backup and sync.' } }, { status: 401, headers: { ...head, 'www-authenticate': env.OAUTH === true ? challenge(origin, !!sent) : 'Bearer' } });
       if (who.fast) throw new Fault(429, 'rate_limited', 'Too many requests. Wait a minute.');
-      const [status, out] = await mcp(req, await body(req, 2e5), { closet: env.CLOSET.getByName(who.id), card: env.CARD }); return out ? say(out, status) : new Response(null, { status, headers: head });
+      const msg = await body(req, 2e5), [status, out] = await mcp(req, msg, { closet: env.CLOSET.getByName(who.id), card: env.CARD });
+      if (msg?.method === 'tools/call' && out?.result) console.log('tool', msg.params.name, out.result.isError ? 'refused' : 'ok'); // the name of a known tool only: nothing of the person or the closet
+      return out ? say(out, status) : new Response(null, { status, headers: head });
     }
     if (path === '/v1/signup') return say(await signup(req, env, ledger));
     if (path === '/v1/start') return say(await start(req, env, ledger));
+    // only from a page of this server itself: a browser always says so in a POST
+    if (path === '/v1/shop' && req.method === 'POST' && !req.headers.get('authorization') && env.GUESTS === true && env.ADMIN_TOKEN?.length >= 24 && origin === new URL(req.url).origin) return say(await visitor(req, env, ledger));
     if (path === '/v1/ask' || path.startsWith('/v1/ask/')) return say(await question(req, env, ledger, path));
     // removes ended guests. Anyone may ask (the daily cron of vercel.json does): it says nothing and can be repeated
     if (path === '/v1/sweep' && env.GUESTS === true && req.method === 'GET') { await ledger.sweep(clock(env)); return say({ ok: true }); }

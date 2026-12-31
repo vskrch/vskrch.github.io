@@ -16,7 +16,7 @@
   /* only: the days (numbers) to choose again; the others stay. A day whose clothes are gone, sold or in the wash is chosen again when it is today or later */
   function fill(p, only) {
     const ok = (d) => d.ids.length && d.ids.every((id) => { const x = find(id); return x && x.status === 'view'; });
-    const r = D.plan({ pieces: me().pieces, trip: p.trip, diary: me().diary, warmth: me().warmth, skin: me().skin && me().skin.hex, tone: me().tone, days: p.days.map((d, i) => ({ day: d.day, occ: d.occ, wx: full(d.wx), ids: only && only.indexOf(i) < 0 && ok(d) ? d.ids : null, skip: (skips[p.id] || {})[i] })) }, app().S, window.SP);
+    const like = window.GFStylist.scorer(me(), today()), r = D.plan({ like: like.any ? like : null, pieces: me().pieces, trip: p.trip, diary: me().diary, warmth: me().warmth, skin: me().skin && me().skin.hex, tone: me().tone, days: p.days.map((d, i) => ({ day: d.day, occ: d.occ, wx: full(d.wx), ids: only && only.indexOf(i) < 0 && ok(d) ? d.ids : null, skip: (skips[p.id] || {})[i] })) }, app().S, window.SP);
     if (!r) return false; p.days.forEach((d, i) => { d.ids = r[i].ids; d.gaps = r[i].gaps; }); return true;
   }
   const clean = () => { me().plans = D.cleanPlans(me().plans); };

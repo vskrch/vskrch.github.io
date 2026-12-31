@@ -100,11 +100,11 @@
     }
     return all;
   }
-  /* one page or picture of a shop, through the server that the person signed in to, or the version on their own computer. Without one: null */
-  const reader = () => (LOCAL ? 'local' : window.GFServer && window.GFServer.load() ? 'server' : '');
+  /* one page or picture of a shop, through the server that the person signed in to, the website itself when it is also a server, or the version on their own computer. Without one: null */
+  const reader = () => (LOCAL ? 'local' : window.GFServer && window.GFServer.load() ? 'server' : window.GFServer && window.GFServer.home() ? 'home' : '');
   async function shopRead(url, image, signal) {
     if (LOCAL) { const r = await fetch('/shop/read', { method: 'POST', signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url, image }) }), d = await r.json(); if (!r.ok) throw fail('failed', d.error && d.error.message); return d; }
-    return reader() ? window.GFServer.call('/v1/shop', { signal, body: { url, image } }) : null;
+    const how = reader(); return how ? window.GFServer.call('/v1/shop', { signal, body: { url, image }, ...(how === 'home' ? { creds: { url: window.GFServer.home() } } : {}) }) : null;
   }
   function parse(text) {
     const a = text.indexOf('{'), b = text.lastIndexOf('}');
@@ -144,9 +144,13 @@
 
   /* ---- one sign-in at OpenRouter (OAuth with PKCE): the page gets a key of its own, that the person can limit or delete there ---- */
   const OR = 'styler-booth-or', url64 = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  async function openRouter() {
+  /* purpose.outfit: the sign-in was started in “This outfit on you”, which opens again with it. With another AI connected, the key is kept only for pictures */
+  const ORIMG = 'styler-booth-orimg', BACK = 'styler-booth-orback';
+  const pictureKey = () => { try { return localStorage.getItem(ORIMG) || ''; } catch (e) { return ''; } };
+  const forgetPictureKey = () => { try { localStorage.removeItem(ORIMG); } catch (e) {} };
+  async function openRouter(purpose) {
     const v = url64(crypto.getRandomValues(new Uint8Array(48))), state = url64(crypto.getRandomValues(new Uint8Array(24))), ch = url64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)));
-    sessionStorage.setItem(OR, JSON.stringify({ v, state })); location.href = 'https://openrouter.ai/auth?' + new URLSearchParams({ callback_url: location.origin + location.pathname, code_challenge: ch, code_challenge_method: 'S256', state, key_label: 'Wearabouts' });
+    sessionStorage.setItem(OR, JSON.stringify({ v, state, outfit: purpose && purpose.outfit, shop: purpose && purpose.shop })); location.href = 'https://openrouter.ai/auth?' + new URLSearchParams({ callback_url: location.origin + location.pathname, code_challenge: ch, code_challenge_method: 'S256', state, key_label: 'Wearabouts' });
   }
   async function back() {
     const q = new URLSearchParams(location.search), code = q.get('code'), cg = LOCAL && q.get('chatgpt'); let o = null; try { o = JSON.parse(sessionStorage.getItem(OR) || 'null'); } catch (e) {}
@@ -155,6 +159,8 @@
       return open({ no: 'Nothing was connected: you did not allow it.', noplan: 'You are signed in, but the use of your ChatGPT plan was not allowed. Press “Continue with ChatGPT” again to allow it.', expired: 'The sign-in took too long. Try again.' }[cg] || 'The sign-in with ChatGPT did not work. Try again.'); }
     if (!o || q.get('state') !== o.state) return; sessionStorage.removeItem(OR); // not a sign-in that this page started
     try { const r = await fetch('https://openrouter.ai/api/v1/auth/keys', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, code_verifier: o.v, code_challenge_method: 'S256' }), credentials: 'omit', referrerPolicy: 'no-referrer' }), d = await r.json(); if (!r.ok || !d.key) throw new Error((d.error && d.error.message) || 'Status ' + r.status);
+      if (o.shop) sessionStorage.setItem('styler-booth-orshop', JSON.stringify(o.shop)); // js/picks.js goes on with the search
+      if (o.outfit) { sessionStorage.setItem(BACK, JSON.stringify(o.outfit)); if (cfg) { localStorage.setItem(ORIMG, d.key); if (window.GoFigureTryOn) window.GoFigureTryOn.resume(); return; } }
       save({ provider: 'openrouter', key: d.key, model: P.openrouter.model, keep: true }); location.reload(); } catch (e) { open('The sign-in with OpenRouter did not work: ' + e.message); }
   }
 
@@ -211,7 +217,8 @@
   document.addEventListener('click', (ev) => { const a = ev.target.closest && ev.target.closest('[data-gpt]'), from = a && document.getElementById(a.dataset.gpt); if (from) a.href = 'https://chatgpt.com/?q=' + (from.getAttribute('href').split('?q=')[1] || ''); }, true);
   if (cfg) document.addEventListener('DOMContentLoaded', () => { const b = document.getElementById('aibtn'); if (b) { b.textContent = 'AI: ' + P[cfg.provider].name; b.setAttribute('aria-label', b.textContent + ', change the AI settings'); } });
   window.addEventListener('load', back);
-  window.GoFigureAI = { open, forget, useServer, name: cfg ? P[cfg.provider].name : '',
+  /* forget: “Delete everything” uses it, so the key that is kept only for pictures goes too */
+  window.GoFigureAI = { open, useServer, forget: () => { forget(); forgetPictureKey(); try { sessionStorage.removeItem(BACK); } catch (e) {} }, name: cfg ? P[cfg.provider].name : '',
     leftServer: () => { if (cfg && cfg.provider === 'shared') { forget(); location.reload(); } },
-    api: { cfg: () => cfg, http, complete, parse, canSearch, search, reader, shopRead, model: (p) => P[p].model } }; // for js/tryon.js
+    api: { cfg: () => cfg, http, complete, parse, canSearch, search, reader, shopRead, model: (p) => P[p].model, openRouter, pictureKey, forgetPictureKey } }; // for js/tryon.js
 })();

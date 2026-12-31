@@ -73,7 +73,7 @@ test('the exchange of a code moves the end; a use refused with 429 does not', ()
   const g = await space(), form = await allow(call, g), near = T0 + 5 * DAY; await end(g, near);
   assert.equal((await call('/oauth/token', { form })).status, 200); assert.equal(await endOf(g), T0 + IDLE);
   const key = (await call('/v1/connector', { bearer: g.code, json: {} })).d.key, list = { jsonrpc: '2.0', id: 1, method: 'tools/list' }, shop = { url: 'https://www.shop-of-a-test.com/products/coat' };
-  for (let i = 0; i < 10; i++) await call('/v1/shop', { bearer: g.code, json: shop });
+  for (let i = 0; i < 40; i++) await call('/v1/shop', { bearer: g.code, json: shop });
   for (let i = 0; i < 60; i++) await call('/mcp', { bearer: key, json: list });
   await end(g, near);
   assert.equal((await call('/v1/shop', { bearer: g.code, json: shop })).status, 429); assert.equal((await call('/mcp', { bearer: key, json: list })).status, 429); assert.equal(await endOf(g), near);
@@ -134,4 +134,33 @@ test('an own copy keeps at most 20 apps and 200 tokens for one; an invited perso
   await sql(url, "INSERT INTO wb_tokens (hash, kind, gid, person, expires) SELECT 'h' || i, 'r', gid, person, expires - i FROM wb_tokens, generate_series(1, 300) i WHERE hash = $1", [sha(last.g.refresh_token)]);
   const r = await call('/oauth/token', { form: { grant_type: 'refresh_token', refresh_token: last.g.refresh_token, client_id: last.g.client } }); assert.equal(r.status, 200, r.text);
   assert.equal(await n('wb_tokens', g), 38 + 200); assert.equal((await call('/mcp', { bearer: r.d.access_token, json: list })).status, 200);
+}));
+
+test('a visitor with no account reads shop pages only from the page itself, within the limits', () => world(async ({ open, url }) => {
+  let asked = 0; const more = { SHOP_VISITS: '45', SHOP_GET: async () => { asked++; return new Response('<title>Coat</title>', { headers: { 'content-type': 'text/html' } }); } };
+  const { createServer } = await import('../src/node.mjs'), app = await createServer({ env: { ...settings('http://127.0.0.1:1'), ORIGIN: 'https://pages.example', ...more }, connectionString: url });
+  const read = (ip, headers = { origin: O }) => app.fetch(new Request(`${O}/v1/shop`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-real-ip': ip, ...headers }, body: JSON.stringify({ url: 'https://www.shop-of-a-test.com/products/coat' }) })).then((r) => r.status);
+  try {
+    assert.equal(await read('10.1.1.1', {}), 401, 'no origin'); assert.equal(await read('10.1.1.1', { origin: 'https://pages.example' }), 401, 'another page'); assert.equal(await read('10.1.1.1', { origin: 'https://evil.example' }), 403); assert.equal(await read('10.1.1.1', { origin: O, authorization: 'Bearer wrong' }), 401); assert.equal(asked, 0);
+    const one = await Promise.all(Array.from({ length: 43 }, () => read('10.1.1.1'))); assert.equal(one.filter((x) => x === 200).length, 40); assert.equal(one.filter((x) => x === 429).length, 3);
+    const two = await Promise.all(Array.from({ length: 8 }, () => read('10.1.1.2'))); assert.equal(two.filter((x) => x === 200).length, 5, 'the limit for all'); assert.equal(asked, 45);
+    assert.equal((await sql(url, "SELECT count(*)::int AS n FROM wb_hits WHERE k LIKE '%10.1.1%'"))[0].n, 0, 'no IP is kept');
+  } finally { await app.close(); }
+  const off = await createServer({ env: { ...settings('http://127.0.0.1:1'), SHOP_VISITS: '0' }, connectionString: url });
+  try { assert.equal((await off.fetch(new Request(`${O}/v1/shop`, { method: 'POST', headers: { origin: O, 'content-type': 'application/json' }, body: '{}' }))).status, 401); } finally { await off.close(); }
+}));
+
+test('a visitor: the day limits of one IP and of all say so, a flood of one IP does not wait for the others, old counts go, pictures are smaller', () => world(async ({ url }) => {
+  const { createServer } = await import('../src/node.mjs'); let now = Date.now(), size = 10;
+  const env = { ...settings('http://127.0.0.1:1'), NOW: () => now, SHOP_GET: async () => new Response(new Uint8Array(size), { headers: { 'content-type': 'image/png' } }) }, apps = [createServer({ env, connectionString: url }), createServer({ env, connectionString: url }), createServer({ env: { ...env, SHOP_VISITS: '1' }, connectionString: url })];
+  const read = async (app, ip, bearer) => { const r = await app.fetch(new Request(`${O}/v1/shop`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-real-ip': ip, origin: O, ...(bearer ? { authorization: `Bearer ${bearer}` } : {}) }, body: JSON.stringify({ url: 'https://www.shop-of-a-test.com/a.png', image: true }) })), d = await r.json(); return r.status === 200 ? 'ok' : `${r.status} ${d.error.code}`; };
+  const db = new pg.Client({ connectionString: url }); await db.connect();
+  try {
+    const sixty = await Promise.all(Array.from({ length: 60 }, (_, i) => read(apps[i % 2], '10.2.0.1'))); assert.equal(sixty.filter((x) => x === 'ok').length, 40, 'over two servers'); assert.equal(sixty.filter((x) => x === '429 rate_limited').length, 20);
+    await db.query('BEGIN'); await db.query("SELECT pg_advisory_xact_lock(hashtextextended('wb:visit', 0))"); assert.equal(await Promise.race([read(apps[0], '10.2.0.1'), new Promise((ok) => setTimeout(ok, 3000, 'waited'))]), '429 rate_limited'); await db.query('ROLLBACK');
+    await db.query("INSERT INTO wb_hits (k, at) SELECT k, 'epoch'::timestamptz + $1::bigint * interval '1 millisecond' FROM (SELECT k FROM wb_hits WHERE k LIKE 'visit:ip:%' LIMIT 1) x, generate_series(1, 359)", [now - 36e5]);
+    now += 61000; assert.equal(await read(apps[0], '10.2.0.1'), 'ok', 'number 400'); assert.equal(await read(apps[1], '10.2.0.1'), '429 limit', 'number 401'); assert.equal(await read(apps[0], '10.2.0.2'), 'ok', 'another IP goes on'); assert.equal(await read(apps[2], '10.2.0.3'), '429 limit', 'the limit for all');
+    size = 3e6; assert.equal(await read(apps[0], '10.2.0.4'), '422 failed'); const code = (await (await apps[0].fetch(new Request(`${O}/v1/start`, { method: 'POST', headers: { 'x-real-ip': '10.2.0.5' } }))).json()).code; assert.equal(await read(apps[0], '10.2.0.5', code), 'ok', 'a person with an own copy');
+    now += DAY + 1000; await apps[0].fetch(new Request(`${O}/v1/sweep`)); assert.equal((await db.query("SELECT count(*)::int AS n FROM wb_hits WHERE k LIKE 'visit:%'")).rows[0].n, 0, 'the sweep');
+  } finally { await db.end(); await Promise.all(apps.map((a) => a.close())); }
 }));

@@ -40,6 +40,10 @@ Wearabouts is a free web app that dresses a 3D figure in the clothes you own. It
 - **Find things:** search by name, colour, cloth or kind, and filter by type, in the wash, stored, or not worn for 60 days.
 - **In the wash:** outfits leave the item out until you press **All clean**.
 
+### Shopping for an occasion
+
+Write where you are going and that you want to shop ("dinner in Ottawa on Friday, shop for me"), or press **Shop for this** under an outfit. An AI finds what suits the occasion and what your closet lacks, and the products appear under **Picked for you** with their pictures, also in a strip in **My clothes**. An AI that you connected in the app searches inside it. Your own ChatGPT or Muse chat can do it instead, without a key, an account or a connection: **Ask ChatGPT to shop** or **Ask Muse to shop** opens the chat with the whole question, you copy its answer, and **Paste the answer** puts the products in the app. When that chat is connected to Wearabouts, the button gives it a short question instead: it reads your closet and sends the products by itself. You still send the question in the chat, because no other app can start ChatGPT or Muse. The products are suggestions; nothing is bought.
+
 ### Trips and weeks
 
 - Type a city, the first day and up to 14 days. You get **one outfit for each day from the clothes you own**, for the real forecast there, and it says what your closet lacks ("No raincoat: take an umbrella").
@@ -59,7 +63,7 @@ Wearabouts is a free web app that dresses a 3D figure in the clothes you own. It
 - 136 garment shapes with cloth, folds and light. 69 of them fit the man's figure.
 - Five measurements shape it: height, shoulders, chest, waist and hips.
 - **My face:** put your own face on the figure, with your skin and hair colour, and let the app work out your measurements from one full-body photo and your height. All of it happens on your device.
-- **My photo:** see the outfit on your own photo. An image AI (OpenAI or Google) makes the picture. For adults only.
+- **My photo:** see the outfit on your own photo. For adults only. Without a key, three ways: take one picture of you and the clothes to your own AI chat (ChatGPT, Gemini or Muse) and bring the result back; sign in once with OpenRouter; or enter an OpenAI or Google key. A connected OpenAI, Google or OpenRouter AI makes the picture with one press.
 - A device without WebGL 2 shows a flat drawing instead.
 
 ### Fit and Colour
@@ -104,7 +108,7 @@ Nothing in the app is a stored or pretended AI answer. Without an AI, the app ch
 | AI | How | Who pays |
 | --- | --- | --- |
 | **ChatGPT plan** (Plus or Pro) | **Continue with ChatGPT**, in the [version on your own computer](../../local/) | Your ChatGPT plan |
-| **OpenRouter** | **Continue with OpenRouter**, one sign-in for GPT, Gemini, Claude and many others | Your OpenRouter credit |
+| **OpenRouter** | **Continue with OpenRouter**, one sign-in for GPT, Gemini, Claude and many others | Your OpenRouter credit, also for pictures in “My photo” (about 7 US cents each, Google’s image model) |
 | **OpenAI** | API key | Your OpenAI account |
 | **Google Gemini** | API key | Your Google account |
 | **Meta Muse** | API key from [dev.meta.ai](https://dev.meta.ai) | Your Meta account |
@@ -114,7 +118,7 @@ Nothing in the app is a stored or pretended AI answer. Without an AI, the app ch
 
 Adding another service takes one line in the list `P` at the top of [`js/ai.js`](js/ai.js), if it is OpenAI-compatible and allows calls from a browser.
 
-"My photo" needs OpenAI or Gemini, because it makes pictures.
+"My photo" makes pictures with OpenAI, Gemini or OpenRouter (always Google's model there). With another AI, or none, use your own AI chat as above. If you sign in to OpenRouter from that box while another AI is connected, your AI stays and the OpenRouter key is kept only for pictures.
 
 ## AI agents without a key (MCP)
 
@@ -163,7 +167,7 @@ On Allow, a copy of your closet (profile and pictures of your clothes) goes to t
 
 ChatGPT, Claude and other apps that show cards draw the outfit as a card, where you can swap a piece and save it.
 
-**Ask ChatGPT, Ask Muse.** When no AI is connected in the page and sync is on, an answer in **Style me** has these two buttons. ChatGPT opens with your question; for Muse the question is copied and you paste it. The outfit that the chat saves appears in Wearabouts.
+**Ask ChatGPT, Ask Muse.** When no AI is connected in the page and sync is on, an answer in **Style me** has these two buttons. ChatGPT opens with your question; for Muse the question is also copied, in case Muse does not fill it in. The outfit that the chat saves appears in Wearabouts.
 
 **Apps that need a key.** Under **Other**, press **My app needs a key instead**; without a code, this first copies your closet to the server, as above. A key works like a password and is shown only once. **End the key** stops it. A server without sign-in (the Cloudflare one) offers only the key.
 
@@ -173,7 +177,8 @@ The code is [`js/mcp.mjs`](js/mcp.mjs). It speaks protocol revision 2026-07-28 a
 
 - No account, no advertising, no analytics, no cookies. [What leaves your device, and when](privacy.html).
 - The menu shows what the app knows about you and the last 20 messages that it sent to an AI.
-- "My photo" uses only OpenAI and Google, with their safety filters unchanged. It first checks that the photo shows one dressed adult, and it refuses swimwear, underwear and uniforms.
+- Your stylist learns from your thumbs, reasons and notes. They are saved with your profile (so also in your backup and sync). They leave your device only in a request that you start, to an AI or an AI chat that you connected. My profile lists each lesson, with “Forget”.
+- "My photo" refuses swimwear, underwear and uniforms. A picture made by the app uses only OpenAI's or Google's image model (also through OpenRouter or a server), with their safety filters unchanged, and first checks that the photo shows one dressed adult. With "Use your AI chat", the app uploads nothing: you take the photo to the chat you choose, and that chat's own rules apply.
 - An AI key is kept unencrypted in your browser and goes only to its own service. Set a spending limit on it.
 - A strict content policy lets only the app's own code run.
 
@@ -183,6 +188,7 @@ Plain HTML, CSS and JavaScript. No framework and no packages in the browser. The
 
 | Path | What it is |
 | --- | --- |
+| `js/stylist.js`, `js/feedback.js` | What the stylist learns from your thumbs, and the buttons for it |
 | `js/app.js` | The page: tabs, panel, saving |
 | `js/renderer.js` | The 3D figure and the cloth (WebGL 2) |
 | `js/kits.js`, `logic.js`, `plan.js`, `deck.js`, `weather.js` | Garments and styles, colour and fit, outfits, shopping, weather |

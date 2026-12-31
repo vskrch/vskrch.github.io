@@ -116,6 +116,17 @@ export function openStore({ connectionString, max = 5, onPool, maxDb = Infinity 
       for (const [k] of limits) await q(`INSERT INTO wb_hits (k, at) VALUES ($1, ${msAt('$2')})`, [k, t]);
       await q("INSERT INTO wb_people (id, code, name, monthly, made, expires, idle) VALUES ($1, $2, 'Guest', $3, $4, $5, $6)", [g.id, g.code, big(g.monthly), new Date(t).toISOString(), g.until, g.idle ?? null]); return true;
     }),
+    // A visitor without an account reads a shop page: counted for the hashed IP and for all, in the last 24 hours. -> '' (counted), or the limit
+    // that is reached: 'minute' or 'day'. An IP over its own limit is refused before the lock, so that a flood does not queue. The sweep removes old counts
+    async visit(ip, most, t) {
+      const mine = `SELECT count(*) FILTER (WHERE at > ${msAt('$2')})::int AS minute, count(*)::int AS day FROM wb_hits WHERE k = $1 AND at > ${msAt('$3')}`, over = (r) => (r.day >= most.ip ? 'day' : r.minute >= most.minute ? 'minute' : ''), asked = [ip, t - 6e4, t - DAY];
+      const early = over(await one(mine, asked)); if (early) return early;
+      return tx('wb:visit', async (q) => {
+        const no = over((await q(mine, asked))[0]); if (no) return no;
+        if ((await q(`SELECT count(*)::int AS n FROM wb_hits WHERE k = 'visit:all' AND at > ${msAt('$1')}`, [t - DAY]))[0].n >= most.all) return 'day';
+        await q(`INSERT INTO wb_hits (k, at) VALUES ($1, ${msAt('$2')}), ('visit:all', ${msAt('$2')})`, [ip, t]); return '';
+      });
+    },
     // Removes the ended guests with all that is theirs, also what a late request wrote after an earlier sweep, and counts older than 24 hours.
     // What a guest spent stays until its month is over: the limit of the server needs it. It also holds the lock of the sign-ins
     sweep: (t) => tx('wb:sweep', async (q) => {

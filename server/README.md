@@ -10,7 +10,7 @@ Optional. It gives the people you invite AI answers and outfit pictures with one
 | Limits | Dollars per person and for everybody, per calendar month (UTC), and 20 requests a minute. The highest possible cost is set aside before each request, then corrected to the real token use. A picture counts as `IMAGE_PRICE`. |
 | Pictures | OpenAI or Google only, with their safety filters unchanged. The photo is checked first: one person, clearly adult, dressed. The server writes the prompt, not the page. Photos are not stored. |
 | Shop search | “Picked for you”: the AI searches the web with the tool of its provider. Each search counts as `SEARCH_PRICE`, a fixed amount that you set, because nobody knows before how many pages it reads. Empty: no search. |
-| Shop pages | Reads one product page or picture for a signed-in person, at most 60 a minute (10 for an own copy), to check the price and stock and to show the picture on the figure. Public https addresses only, under its own name, and a shop that says no is not read. |
+| Shop pages | Reads one product page or picture for a signed-in person, at most 60 a minute (40 for an own copy), and for a visitor of the app with no account (40 a minute and 400 in 24 hours for one IP address, `SHOP_VISITS` for all), to check the price and stock and to show the picture on the figure. Public https addresses only, under its own name, and a shop that says no is not read. |
 | MCP connector | Lets an AI chat such as Meta Muse or ChatGPT read the closet of a person and leave suggestions. Each person makes a key of their own in the app and can end it there. See [the app's README](../public/wearabouts/README.md#use-your-closet-in-an-ai-chat-mcp-connector). |
 | Sign-in for AI apps | ChatGPT, Claude, Muse and others can connect by signing in instead of with a key: the person gives the app the address `<site>/mcp` and allows it on the page. Only with the Postgres store (Vercel or Node), not on the Cloudflare Worker. See [below](#how-sign-in-works). |
 | Sync | One private store per person. You, the owner, can technically read it. |
@@ -29,10 +29,11 @@ Someone who brings their own AI needs no invitation: they give the AI app the ad
 
 | Setting | What it is |
 | --- | --- |
+| `SHOP_VISITS` | Shop pages and pictures read for visitors with no account, in any 24 hours, for all together. Empty or not a number of 0 or more: 5000. **0 turns it off.** |
 | `START_LIMIT` | New copies in any 24 hours for the whole server. Empty or not a number of 0 or more: 200. **0 turns it off.** |
 | `MAX_DB_MB` | Above this size of the database (1 MB = 1,000,000 bytes; default 400) no new copy is made, and an own copy takes no picture that is longer than the one it replaces. 50 MB above it, guests can also add nothing else. Keep it at least 60 MB below the storage of your database plan. Deleted rows do not always make the database smaller at once: run `VACUUM FULL` on it when it stays full. |
 
-**Limits.** In any 24 hours 5 new copies for one IP address and `START_LIMIT` for the server. Each holds at most 8,000,000 characters of pictures (the profile is limited as for everybody) and reads at most 10 shop pages a minute.
+**Limits.** In any 24 hours 5 new copies for one IP address and `START_LIMIT` for the server. Each holds at most 8,000,000 characters of pictures (the profile is limited as for everybody) and reads at most 40 shop pages a minute.
 
 **How it ends.** Each accepted use (its code, a connector key, a connected AI app) moves the end to 30 days from then; it is written at most about once a day. After 30 days without use everything of it is refused at once, and the rows are removed by the next sweep (a new copy or sign-up, or the daily cron). The person can remove it at once with **Delete the server copy** or **Delete everything** (`DELETE /v1/me`). You see them as `own`, with their end, in `GET /admin/people`, can remove one, and can read what they hold.
 
