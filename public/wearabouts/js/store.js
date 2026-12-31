@@ -64,10 +64,18 @@
     if (!r) { r = document.createElement('div'); r.className = 'sr gfsay'; r.setAttribute('role', 'log'); r.setAttribute('aria-live', 'polite'); d.appendChild(r); wait = 250; }
     setTimeout(() => { const p = document.createElement('p'); p.textContent = text; r.appendChild(p); setTimeout(() => p.remove(), 12000); }, wait);
   };
+  /* what each pop-up is for, in one line */
+  const HELP = {
+    picksbox: 'Things to buy. Say what you need, and keep what you like on your wish list.',
+    weekbox: 'Pick a place and days. You get an outfit for each day and a packing list.',
+    diarybox: 'Note what you wore. See what you wear most, and what you never wear.',
+    bakbox: 'Save your closet to a file, bring it back, or keep two devices the same.',
+    sharebox: 'Send the picture to someone, or save it on this device.'
+  };
   window.GFBox = function (id, title, html) {
     const old = document.getElementById(id), was = old && old.open ? { back: old._back, last: old._last } : null; if (old) old.remove();
     const d = document.createElement('dialog'); d.id = id; d.className = 'gfbox'; d.setAttribute('aria-labelledby', id + '-h');
-    d.innerHTML = '<div class="gfhead"><h2 id="' + id + '-h">' + title + '</h2><button type="button" class="btn sm" data-close>Close</button></div>' + html;
+    d.innerHTML = '<div class="gfhead"><h2 id="' + id + '-h">' + title + '</h2><button type="button" class="btn sm" data-close>Close</button></div>' + (HELP[id] ? '<p class="gfhelp">' + HELP[id] + '</p>' : '') + html;
     d.addEventListener('keydown', (ev) => ev.stopPropagation());
     d.addEventListener('close', () => d.remove());
     d.querySelector('[data-close]').onclick = () => d.close();

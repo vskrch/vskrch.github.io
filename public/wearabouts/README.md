@@ -42,7 +42,7 @@ Wearabouts is a free web app that dresses a 3D figure in the clothes you own. It
 
 ### Shopping for an occasion
 
-Write where you are going and that you want to shop ("dinner in Ottawa on Friday, shop for me"), or press **Shop for this** under an outfit. An AI finds what suits the occasion and what your closet lacks, and the products appear under **Picked for you** with their pictures, also in a strip in **My clothes**. In a test, when the owner of the website turned it on, press **Shop for me** (the first time **Join the beta test and shop**): an AI model at NVIDIA chooses from Shopify’s product search and, when the owner set it, Google’s shopping results, so also shops such as Myntra or Flipkart. The products appear in about a minute, with the discount when the shop names an old price, without a key or an account, a few times a day. An AI that you connected in the app searches inside it. Your own ChatGPT or Muse chat can do it instead, without a key, an account or a connection: **Ask ChatGPT to shop** or **Ask Muse to shop** opens the chat with the whole question, you copy its answer, and **Paste the answer** puts the products in the app. When that chat is connected to Wearabouts, the button gives it a short question instead: it reads your closet and sends the products by itself. You still send the question in the chat, because no other app can start ChatGPT or Muse. The products are suggestions; nothing is bought.
+Write where you are going and that you want to shop ("dinner in Ottawa on Friday, shop for me"), or press **Shop for this** under an outfit. An AI finds what suits the occasion and what your closet lacks, and the products appear under **Shopping list** with their pictures, also in a strip in **My clothes**. In a test, when the owner of the website turned it on, press **Shop for me** (the first time **Join the beta test and shop**): an AI model at NVIDIA chooses from Shopify’s product search and, when the owner set it, Google’s shopping results, so also shops such as Myntra or Flipkart. The products appear in about a minute, with the discount when the shop names an old price, without a key or an account, a few times a day. An AI that you connected in the app searches inside it. Your own ChatGPT or Muse chat can do it instead, without a key, an account or a connection: **Ask ChatGPT to shop** or **Ask Muse to shop** opens the chat with the whole question, you copy its answer, and **Paste the answer** puts the products in the app. When that chat is connected to Wearabouts, the button gives it a short question instead: it reads your closet and sends the products by itself. You still send the question in the chat, because no other app can start ChatGPT or Muse. The products are suggestions; nothing is bought.
 
 ### Trips and weeks
 
@@ -72,17 +72,17 @@ Write where you are going and that you want to shop ("dinner in Ottawa on Friday
 - Which colours look good near your face, from your skin, hair, eye and lip colour. It uses the 159 colours of Sanzo Wada's *A Dictionary of Colour Combinations* (1933).
 - A skin colour diary, to compare readings over time.
 
-### Picked for you
+### Shopping list
 
 Connect an AI, and it goes shopping for you, on any site you name.
 
-- Type it where you ask for outfits (*"find a linen shirt for work on Zara"*, *"shoes from myntra.com"*), or open **Picked for you** from the menu or from **Shop for me**.
+- Type it where you ask for outfits (*"find a linen shirt for work on Zara"*, *"shoes from myntra.com"*), or open **Shopping list** from the menu or from **Shop for me**.
 - Name shops or addresses, or leave it open. Add your country, a budget, your usual sizes and, if you like, a photo of yourself for colouring and style.
 - The AI searches the web with your measurements, colours, style and closet in mind, and proposes products and outfits, also with things you own.
 - **On the figure** shows a product or an outfit on your 3D figure. Point at a piece, or tap it, for its price, discount, shop and a link; **Labels** beside the figure shows all of them. **On my photo** makes a picture of you in it.
 - **Add to wish list** saves it with its picture, price, size and shop, so you can try it on later with your own clothes. **Buy** opens that product's own page in the shop. **I bought it** moves it into your closet. **No** means: never again.
 - **Let your Muse pick up requests.** Meta gives no way to start a task in Muse from outside, so it is the other way round. With Muse connected, press **Set it up in Muse** one time: Muse makes its own task that looks, for example every hour. Then **Ask Muse to shop** puts your request under **Waiting for Muse** instead of opening a tab, and the products appear by themselves. A request waits at most 3 days, five at most. Muse may ask you to allow it, and whether it can run such a task depends on Meta.
-- **Found something yourself?** Paste the product's link under **Picked for you**, and it is on your wish list. On an Android phone with the app installed, use **Share → Wearabouts** in the shop's app or page. The name and colour come from the link; with a connected AI, a server or the version on your computer, also the price and picture from the shop's page, if the shop allows it.
+- **Found something yourself?** Paste the product's link under **Shopping list**, and it is on your wish list. On an Android phone with the app installed, use **Share → Wearabouts** in the shop's app or page. The name and colour come from the link; with a connected AI, a server or the version on your computer, also the price and picture from the shop's page, if the shop allows it.
 - No shop, product or answer is built into the app. **A product is shown only when its link came out of the AI's own search**; everything else is dropped, and the app says how many. With Google Gemini, which names only the site, the AI has to open the page first.
 - With a Wearabouts [server](../../server/) or the [version on your computer](../../local/), the app also reads the shop's own page to check price, picture and stock. A shop that does not let programs read its pages is not read, and the card says where its facts come from.
 - No connected AI? Copy the question into any AI chat that can search the web, and paste the answer. Chats with the [connector](#use-your-closet-in-an-ai-chat-mcp-connector) can leave products there directly.
@@ -144,7 +144,7 @@ You can then ask, for example: *"Look at my Wearabouts closet and the weather in
 | `get_closet` | See your clothes, what is in the wash, when you last wore it, measurements, skin colour, style and city. No photos |
 | `get_forecast` | Get the real forecast for a city, up to 15 days ahead |
 | `save_outfit` | Suggest an outfit from your clothes. It appears in the app with **Undo** |
-| `pick_for_me` | Put products that it found in shops, with picture and link, under **Picked for you**, or on the wish list when you ask for that |
+| `pick_for_me` | Put products that it found in shops, with picture and link, under **Shopping list**, or on the wish list when you ask for that |
 | `get_requests` | See the shopping requests that wait in your app: what you want, shops, country, budget and sizes |
 | `close_request` | Close a waiting request when it found nothing, with one line that says why |
 | `add_clothes` | Add clothes, for example from an order e-mail. Also with **Undo** |
@@ -198,7 +198,7 @@ Plain HTML, CSS and JavaScript. No framework and no packages in the browser. The
 | `js/board.js`, `bulk.js` | Reading clothes from photos |
 | `js/photos.js` | Photos of common clothes for the setup, loaded only there |
 | `js/face.js`, `tryon.js`, `tryprompt.js` | Your face on the figure, the outfit on your photo |
-| `js/shopkit.js`, `picks.js` | Picked for you: the search with each AI, the check of every product; the page for it |
+| `js/shopkit.js`, `picks.js` | Shopping list: the search with each AI, the check of every product; the page for it |
 | `js/ai.js` | All AI services |
 | `js/mcp.mjs`, `agents.js` | The tools for AI agents, and the page as their tool box (WebMCP) |
 | `js/days.js`, `week.js`, `wear.js` | Several days, packing, diary; the screens for them; search, wash and sharing |
@@ -234,7 +234,7 @@ Found a problem? [Open an issue](https://github.com/vskrch/vskrch.github.io/issu
 - The guess of a garment's type is wrong for about 2 in 10 photos. Some browsers cannot read HEIC photos.
 - Measurements from a photo are estimates: within about 5 cm for one person in two, or 3 cm when you also give your weight.
 - The face on the figure is a likeness on a standard head, not a scan.
-- Picked for you needs an AI that can search the web: ChatGPT, Gemini, Claude, Muse, OpenRouter, or a server. A local model cannot. A search takes a minute or two, and your AI provider bills it. Some shops keep AI searches out, so nothing is found there.
+- Shopping list needs an AI that can search the web: ChatGPT, Gemini, Claude, Muse, OpenRouter, or a server. A local model cannot. A search takes a minute or two, and your AI provider bills it. Some shops keep AI searches out, so nothing is found there.
 - Most shops do not let another website read their photos. The card then shows the photo, but the figure wears a drawing in the product's colour, unless you use a server or the version on your computer.
 - Prices, sizes and stock change. The shop's page counts.
 - Trips use the forecast for the next 15 days, and the usual weather of the month after that. How formal an item is, is guessed from its type and name.
