@@ -2471,7 +2471,7 @@ body.bare .okit .pairs .mixline { border-top: 1px solid rgba(0, 0, 0, 0.09); pad
 #pager .pgt:only-child { min-width: 108px; }
 #pager .pgt + .pgt { border-left: 1px solid rgba(0, 0, 0, 0.12); border-radius: 0; }
 
-@media (max-width: 1099px) { html:not(.side) body:not(.up) .slip { bottom: auto; top: 58px; } }
+@media (max-width: 1099px) { html:not(.side) .slip { bottom: auto; top: 58px; } }
 
 /* ---- r142 ---- */
 /* no 3D figure, low window: the pieces on the figure are one row of small pictures, so that "Pick for me" and "Keep outfit" stay in view */

@@ -129,7 +129,7 @@
     if (!id) { const t = tasteNow(), pref = t && (t.styles || []).find(x => SK.SBY[x]); if (mineLooks().length) id = 'mine'; else if (pref) id = pref; else { const ctx = ctxNow(); let best = -1; SK.STYLES.forEach(st => { const L = SK.looksFor(st, ctx), n = L.reduce((a, l) => Math.max(a, ownScore(l)), 0) * 100 + L.reduce((a, l) => a + l.mine, 0); if (n > best) { best = n; id = st.id; } }); } state.style[p.key] = id; } if (id !== 'claude') (state.styleBack = state.styleBack || {})[p.key] = id;   /* r157 */ return id; }
   let lookCache = { sig: '', list: [] };
   /* r157: the outfits of one style. After an answer the row of outfits keeps the cards of the style that was on before (backStyle): the answers are added in front of them. */
-  function looksOf(id) { if (id === 'mine') return mineLooks(); const p = prof(), sig = JSON.stringify([p.key, p.sex, id, p.skin, p.tone, p.pieces.map(x => x.id + x.status + x.kind + x.cut + x.hem + x.colours[0].hex), p.me ? [state.me.votes, state.me.forgot] : 0]); if (lookCache.sig !== sig) lookCache = { sig, list: liked(SK.looksFor(id, ctxNow())) }; return lookCache.list; }
+  function looksOf(id) { if (id === 'mine') return mineLooks(); const p = prof(), sig = JSON.stringify([p.key, p.sex, id, p.skin, p.tone, p.pieces.map(x => x.id + x.status + x.kind + x.cut + x.hem + x.colours[0].hex + (x.wash ? 'w' : '')), p.me ? [state.me.votes, state.me.forgot] : 0]); if (lookCache.sig !== sig) lookCache = { sig, list: liked(SK.looksFor(id, ctxNow())) }; return lookCache.list; }
   const reqLooks = () => (state.clooks[prof().key] || []).concat(keptAsked());
   function backStyle() { const k = prof().key, cur = state.style[k]; let b = (state.styleBack || {})[k]; if (b === 'mine' ? !mineLooks().length : !SK.SBY[b]) b = null; if (!b) { state.style[k] = null; b = styleNow(); state.style[k] = cur; } return b; }
   /* r129: outfits made of the person's own clothes only (my profile). Every top with every skirt or trousers, and every dress, as "Pick for me" pairs them.
@@ -138,7 +138,7 @@
   const OWN_MAX = 8; let ownCache = { sig: '', list: [] };
   function ownLooks() {
     const p = prof(); if (!p.me || !p.pieces.length) return [];
-    const sig = JSON.stringify([p.skin, p.tone, p.pieces.map(x => x.id + x.status + x.kind + x.cut + x.hem + x.colours[0].hex)]); if (ownCache.sig === sig) return ownCache.list;
+    const sig = JSON.stringify([p.skin, p.tone, p.pieces.map(x => x.id + x.status + x.kind + x.cut + x.hem + x.colours[0].hex + (x.wash ? 'w' : ''))]); if (ownCache.sig === sig) return ownCache.list;
     const ctx = ctxNow(), bk = SK.bank(ctx.skin, ctx.tone), ps = p.pieces.filter(x => S.yours(x) && x.status !== 'storage' && !x.wash), of = f => ps.filter(f), lays = of(S.isLayer), shoes = of(S.isShoes), bags = of(x => x.kind === 'bag'), cand = [], used = {}, out = [];
     const face = x => !p.skin ? 1 : ({ yes: 2, care: 1, no: -2 })[S.readCloth(p.skin, x.colours[0].hex, p.tone).v] || 0, mine = x => Object.assign({}, x, { own: true }), cost = c => c.s - 1.5 * c.b.reduce((n, x) => n + (used[x.id] || 0), 0);
     of(S.isUpper).forEach(t => of(S.isLower).forEach(l => cand.push({ b: [t, l], s: face(t) + (S.pairsAll(t, [l]).length ? 2 : 0) })));
@@ -161,7 +161,7 @@
   let keptCache = { sig: '', list: [] };
   function keptLooks() {
     const p = prof(), kp = p.me ? state.me.kept || [] : []; if (!kp.length) return [];
-    const sig = JSON.stringify([kp, p.skin, p.tone, p.pieces.map(x => x.id + x.status + x.kind + x.cut + x.hem + (x.kit || '') + x.colours[0].hex)]);
+    const sig = JSON.stringify([kp, p.skin, p.tone, p.pieces.map(x => x.id + x.status + x.kind + x.cut + x.hem + (x.kit || '') + x.colours[0].hex + (x.wash ? 'w' : ''))]);
     if (keptCache.sig !== sig) { const ctx = ctxNow(), mine = p.pieces.filter(S.yours);
       keptCache = { sig, list: kp.map(k => { const r = SK.readLine(k.line, k.mine ? Object.assign({}, ctx, { bare: true }) : ctx, null, true); if (!r || !r.look.items.length) return null; const lk = r.look; lk.byMe = !!k.mine;   /* r137 */
         lk.items = lk.items.map(it => { if (it.own || !it.kit) return it; const o = mine.find(x => x.kit === it.kit && x.colours[0].hex === it.colours[0].hex); return o ? Object.assign({}, o, { own: true }, it.tuck ? { tuck: true } : null, it.kind === 'layer' ? { open: it.open } : null) : it; });
@@ -940,7 +940,7 @@
       /* the fit advice, numbered as in the panel */
       (adv ? tailorNow() : []).forEach((t, i) => { const y = P(0, t.at * H)[1], hw = (t.side === 'sh' ? B.sh : t.side === 'knee' ? B.legAt(0.288 * H)[0] + B.legR(0.288 * H) : tor(t.at)) * px1, x = cx - hw - (phone ? 19 : 30), on = i === state.pin;
         h += '<g data-pinm="' + i + '" class="' + (an ? 'pop' : '') + '" style="--d:' + (0.9 + i * 0.07) + 's">' + svgEl('line', { x1: f1(x + 11), y1: f1(y + 12), x2: f1(cx - hw - 4), y2: f1(y + 12), class: 'mk' }) + svgEl('circle', { cx: f1(x), cy: f1(y + 12), r: 11, fill: on ? '#000' : '#fff', class: 'pinc' }) + svgEl('text', { x: f1(x), y: f1(y + 16.2), class: 'tx', 'text-anchor': 'middle', style: 'font-weight:600;font-size:12px' + (on ? ';fill:#fff' : '') }, i + 1) + '</g>'; });
-    } else if (act === 3 && !state.draft && !(phone && upFor(3) && !isSide())) h += wearLabels(r, fr, an);
+    } else if (act === 3 && !state.draft && !(phone && upFor(3) && !isSide())) h += wearLabels(r, fr, an, P);
     /* a hint, until the figure has been turned once */
     /* r125: on a computer, before a piece was changed: the first thing to try is a press on a piece of the figure */
     const quietH = document.body.classList.contains('quiet') && !(phone && upFor(3) && !isSide()) && !state.pick && !state.asking && !!(spotC.v && spotC.v.grid) && h.indexOf(' data-wl="') >= 0;
@@ -1015,8 +1015,8 @@
     return (spotC.v = spotsOf(g, w, h));
   }
   function spotsOf(g, w, h) {
-    const rows = {}; let right = 0;
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const id = g.ids[y * w + x]; if (!id || id === 4 || id === 5) continue; if (x > right) right = x; const a = rows[id] || (rows[id] = []), last = a[a.length - 1]; if (last && last.y === y) { last.x1 = x; last.n++; } else a.push({ y, x1: x, n: 1 }); }
+    const rows = {}; let right = 0, left = w;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const id = g.ids[y * w + x]; if (!id || id === 4 || id === 5) continue; if (x > right) right = x; if (x < left) left = x; const a = rows[id] || (rows[id] = []), last = a[a.length - 1]; if (last && last.y === y) { last.x1 = x; last.n++; } else a.push({ y, x1: x, n: 1 }); }
     /* one spot for a kind of pixel: a row at a share of its height (or its widest row), a little inside its right edge */
     const bagR = rows[8] ? [rows[8][0].y - 2, rows[8][rows[8].length - 1].y + 2] : null;
     const spot = (id, part, wide, from, to) => { let a = rows[id]; if (a && from != null) a = a.filter(q => q.y > from && q.y < to); if (!a || !a.length) return null; let row = wide === true ? a.reduce((m, q) => q.n > m.n ? q : m, a[0]) : a[Math.min(a.length - 1, Math.round(part * (a.length - 1)))];
@@ -1024,7 +1024,7 @@
       if (wide === 'clear' && bagR) { const lo = a.filter(q => q.y > bagR[1]), hi = a.filter(q => q.y < bagR[0]); if (lo.length >= 6) row = lo[Math.round(0.25 * (lo.length - 1))]; else if (hi.length >= 3) row = hi[Math.round(0.6 * (hi.length - 1))]; }
       return { x: (row.x1 + 0.5 - Math.min(1.7, row.n / 2)) / w, y: (row.y + 0.5) / h }; };
     const low = rows[3] || rows[2], shoe = rows[7], legTop = low ? low[low.length - 1].y : 0, legEnd = shoe ? shoe[0].y : h;
-    return { layer: spot(6, 0.13), top: spot(2, 0.36), dress: spot(2, 0.45, 'clear'), trousers: spot(3, 0.45, 'clear'), skirt: spot(3, 0.5, 'clear'), shoes: spot(7, 0.6), bag: spot(8, 0, true), belt: spot(9, 0.5), tights: spot(1, 0.5, false, legTop, legEnd), hat: spot(10, 0.5), scarf: spot(11, 0.42), right: (right + 1) / w, grid: { ids: g.ids.slice ? g.ids.slice() : Array.prototype.slice.call(g.ids), w, h } };
+    return { layer: spot(6, 0.13), top: spot(2, 0.36), dress: spot(2, 0.45, 'clear'), trousers: spot(3, 0.45, 'clear'), skirt: spot(3, 0.5, 'clear'), shoes: spot(7, 0.6), bag: spot(8, 0, true), belt: spot(9, 0.5), tights: spot(1, 0.5, false, legTop, legEnd), hat: spot(10, 0.5), scarf: spot(11, 0.42), right: (right + 1) / w, left: left / w, grid: { ids: g.ids.slice ? g.ids.slice() : Array.prototype.slice.call(g.ids), w, h } };
   }
   /* r115: on a computer with a mouse the figure stands with no labels (body.bare). The label of a piece shows while the pointer is on that piece
      (on the figure, on the board or in the list of the card) or on the place of the label; a press on the piece opens its other choices. The reasons are in the list of the card.
@@ -1047,10 +1047,11 @@
       const id = g.ids[yy * g.w + xx]; if (!id || id === id0) continue; const sl = slotOf(id); if (!sl || sl === here) continue; const a = g.area[id];
       if (here ? a < 0.4 * a0 && a < ba : d < bd) { best = sl; bd = d; ba = a; } }
     return best; }
-  function wearLabels(r, fr, an) {
+  function wearLabels(r, fr, an, P) {
     bareSync(); const sp = wearSpots(fr, r, an); if (!sp) return ''; const quietB = document.body.classList.contains('quiet');
     { const lk0 = lookNow(), id0 = lk0 && lk0.plan && !state.asking ? lk0.id : ''; if (quietB && id0 && wearLabels.seen !== id0) lallShow(); wearLabels.seen = id0; } const lk = lookNow(), dk = deckOf(lk), dc = dk ? dk.cur : null, mineL = prof().me, pn = lk && lk.plan ? lk.plan : null, can = canVary(lk), mxC = !can && !!lk && !lk.plan && mixCan(lk), pk = can ? pickNow(lk) : null, items = outfitNow(), pl = plate.getBoundingClientRect(), phone = isPhone();
-    const tx = Math.round(sp.right * r.width + (phone ? 14 : 30)), redge = phone ? r.width - 8 - sideOff() / K : (pl.left / K > r.width * 0.4 ? pl.left / K : r.width) - 16, avail = redge - tx; if (avail < (quietB ? 76 : 92)) return '';
+    /* a phone in portrait has its buttons at the right of the figure: the labels stand to the left of it, clear of them */
+    const phoneL = phone && !isSide(), tx = Math.round(phoneL ? sp.left * r.width - 14 : sp.right * r.width + (phone ? 14 : 30)), redge = phone ? (phoneL ? tx : r.width - 8 - sideOff() / K) : (pl.left / K > r.width * 0.4 ? pl.left / K : r.width) - 16, avail = phoneL ? tx - 8 : redge - tx; if (avail < (quietB ? 76 : 92)) return '';
     const up = t => t.charAt(0).toUpperCase() + t.slice(1), slot = p => p.kind === 'skirt' || p.kind === 'trousers' ? 'bottom' : p.kind, maxC0 = Math.floor((avail - 22) / 6.1), maxC = maxC0;
     const wrap = (t, less) => { const maxC = maxC0 - (less || 0); /* r99: a reason under every label, or under none */ if (!t || maxC < 14 || maxC0 < 21) return []; const out = []; let cur = ''; String(t).split(/\s+/).forEach(wd => { const nx = (cur + ' ' + wd).trim(); if (nx.length <= maxC) cur = nx; else { if (cur) out.push(cur); cur = wd; } }); if (cur) out.push(cur); if (out.length > 3) { out.length = 3; out[2] = out[2].slice(0, Math.max(3, maxC - 1)).replace(/\s+\S*$/, '') + '…'; return out; }
       /* r106: the same number of lines, the longest line as short as it can be (no word alone on the last line) */
@@ -1068,7 +1069,7 @@
     if (pk && !onT && pk.geo) { const was0 = pk.pre.items.find(x => slotW(x) === pk.slot), nm = 'No ' + (was0 ? SP.short(was0) : 'piece'); onT = { ax: pk.geo.ax * r.width, ay: pk.geo.ay * r.height, name: nm, why: [], hh: 24, sl: pk.slot, press: true, on: true, nw: false, full: nm, pc: null, pw: 0, wd: Math.min(avail, Math.round(nm.length * 7 + 38)), y: pk.geo.ay * r.height - 12 }; tags.push(onT); tags.sort((a, b) => a.ay - b.ay); }
     if (onT) { pk.geo = { ax: onT.ax / r.width, ay: onT.ay / r.height }; const was = pk.pre.items.find(x => slotW(x) === pk.slot), rows0 = [{ i: -1, p: was, full: was ? SP.label(was) : '' }].concat(pk.opts.map((x, i) => ({ i, p: x.p, full: x.name })));
       /* r105: the list takes the width its names need. When the room beside the figure is too narrow it moves toward the figure, at most to 14 px beside its dot (r128, a phone with the figure in the middle: at most to 12 px before its dot, over the arm) */
-      const need = Math.round(Math.max.apply(null, rows0.map(rw => rw.full.length * 6.6)) + 78), ox = need > avail ? Math.max(Math.min(tx, redge - need), Math.min(tx, onT.ax + (phone && quietB ? -12 : 14))) : tx, ow = redge - ox;
+      const need = Math.round(Math.max.apply(null, rows0.map(rw => rw.full.length * 6.6)) + 78), ox = phoneL ? Math.max(8, tx - need) : need > avail ? Math.max(Math.min(tx, redge - need), Math.min(tx, onT.ax + (phone && quietB ? -12 : 14))) : tx, ow = phoneL ? tx - ox : redge - ox;
       onT.x = ox; onT.ow = ow; const mc = Math.max(8, Math.floor((ow - 76) / 6.6)), clip = t => t.length > mc ? t.slice(0, Math.max(3, mc - 1)).replace(/\s+\S*$/, '') + '…' : t;
       onT.rows = rows0.map(rw => Object.assign(rw, { name: clip(rw.full), pc: rw.p ? picOf(rw.p) : null, hex: rw.p && rw.p.colours && rw.p.colours[0] ? rw.p.colours[0].hex || '' : '' }));
       onT.mh = onT.rows.length * RH + DH + 14; }
@@ -1077,7 +1078,9 @@
     const cards = tags.filter(t => t.card), room0 = (phone ? 0 : r.height - 22) - (tags.length - cards.length) * 30, beside = !phone && avail >= 220 && cards.length * 86 <= room0 - 60;
     if (beside) cards.forEach(t => { t.hh = 80; t.wd = Math.min(avail, 260); t.pw = 0; t.why = []; t.wide = true; t.y = t.ay - 40; });
     /* the labels stand in one column: none covers another, and none leaves the picture */
-    const kw = wallL ? wallL.W / Math.max(1, r.width) : 1, top0 = wallL && tx < (wallL.x + wallL.wd) / kw ? wallL.y / kw + 2 : -1e9; let foot = (phone ? freeH(canvas.getBoundingClientRect(), 3) / K : r.height) - (phone ? 10 : 22);
+    const kw = wallL ? wallL.W / Math.max(1, r.width) : 1; let top0 = wallL && tx < (wallL.x + wallL.wd) / kw ? wallL.y / kw + 2 : -1e9, foot = (phone ? freeH(canvas.getBoundingClientRect(), 3) / K : r.height) - (phone ? 10 : 22);
+    if (phoneL) { const lb = $('figlbl'); if (lb && lb.getClientRects().length && lb.getBoundingClientRect().bottom / K + 6 > top0) top0 = lb.getBoundingClientRect().bottom / K + 6; /* the Labels button is above the labels */ }
+    if (phoneL && P && subOf(3) === 'style' && can && !state.mixed && !state.pick && !state.asking && !reduced()) foot = Math.min(foot, P(-0.24, -0.010)[1] - 12);   /* keep the labels above the hint at the feet */
     if (beside && !$('figtool').hidden) foot = Math.min(foot, $('figtool').getBoundingClientRect().top / K - 6); // a shop label is high: it stays above the figure's buttons
     /* when the labels with their reasons are taller than the room under the big word, the labels carry the names only: the reasons are in the panel */
     const room = foot - Math.max(top0, 40), tall = () => tags.reduce((n, t) => n + t.hh + 6, 0);
@@ -1090,7 +1093,7 @@
     if (onT) { onT.wd = Math.min(onT.ow, Math.max(onT.wd, Math.round(Math.max.apply(null, onT.rows.map(rw => rw.name.length * 6.6)) + 78)));
       onT.y = Math.max(Math.max(top0, phone ? 46 : 2) + 6, Math.min(onT.y, foot - onT.hh - onT.mh)); const la = onT.y - 6, lb = onT.y + onT.hh + onT.mh + 6;
       for (let i = tags.length - 1; i >= 0; i--) { const t = tags[i]; if (t === onT) continue; if (t.y < lb && t.y + t.hh > la) tags.splice(i, 1); else t.dim = 1; } }
-    const menuOf = t => { const x0 = t.x != null ? t.x : tx, w = t.wd, y0 = t.y + t.hh + 4, bh = t.mh - 4, n = t.rows.length, yd = y0 + 4 + n * RH + 2, fresh = !pk.shown; pk.shown = true;
+    const menuOf = t => { const x0 = t.x != null ? t.x : phoneL ? tx - t.wd : tx, w = t.wd, y0 = t.y + t.hh + 4, bh = t.mh - 4, n = t.rows.length, yd = y0 + 4 + n * RH + 2, fresh = !pk.shown; pk.shown = true;
       return '<g class="pmenu' + (fresh && !reduced() ? ' in' : '') + '" role="group" aria-label="Other choices for this piece">' + svgEl('rect', { x: f1(x0), y: f1(y0), width: w, height: f1(bh), rx: 9, class: 'pmbox' }) + svgEl('line', { x1: f1(x0 + 10), y1: f1(y0), x2: f1(x0 + w - 10), y2: f1(y0), class: 'pmd' }) +
         t.rows.map((rw, k) => { const ry = y0 + 4 + k * RH, sel = pk.on === rw.i, mid = ry + RH / 2;
           return '<g class="pm' + (sel ? ' sel' : '') + '" data-pick="' + rw.i + '" tabindex="0" role="button" aria-pressed="' + sel + '" aria-label="' + esc(rw.full) + '">' + svgEl('rect', { x: f1(x0 + 4), y: f1(ry + 1), width: w - 8, height: RH - 2, rx: 6, class: 'pmbg' }) +
@@ -1098,10 +1101,10 @@
             svgEl('text', { x: f1(x0 + 42), y: f1(mid + 4.2), class: 'tx', style: 'font-size:12px;font-weight:' + (sel ? 600 : 500) }, esc(rw.name)) + (sel ? svgEl('path', { d: 'M' + f1(x0 + w - 23) + ' ' + f1(mid + 0.4) + 'l3 3l6 -6.6', class: 'wg pmt' }) : '') + '</g>'; }).join('') +
         svgEl('line', { x1: f1(x0 + 10), y1: f1(yd), x2: f1(x0 + w - 10), y2: f1(yd), class: 'pmd' }) +
         '<g class="pm done" data-pickdone tabindex="0" role="button" aria-label="Done">' + svgEl('rect', { x: f1(x0 + 4), y: f1(yd + 3), width: w - 8, height: DH - 2, rx: 6, class: 'pmbg' }) + svgEl('text', { x: f1(x0 + w / 2), y: f1(yd + 3 + (DH - 2) / 2 + 4.2), class: 'tx', 'text-anchor': 'middle', style: 'font-size:12px;font-weight:600' }, 'Done') + '</g></g>'; };
-    return tags.map((t, i) => { const cy = t.y + t.hh / 2, X = t.x != null ? t.x : tx;
+    return tags.map((t, i) => { const cy = t.y + t.hh / 2, X = t.x != null ? t.x : phoneL ? tx - t.wd : tx;
       if (t.wide) { tagAt[t.sl] = { x: X, y: t.y, w: t.wd }; /* the words are in #tags: here are the line to the piece and the place for the pointer */ return '<g class="wl pr' + (an ? ' pop' : '') + (t.dim ? ' dim' : '') + '" data-sl="' + t.sl + '" style="--d:' + (0.5 + i * 0.08) + 's">' + svgEl('line', { x1: f1(t.ax), y1: f1(t.ay), x2: f1(X), y2: f1(cy), class: 'mk' }) + svgEl('circle', { cx: f1(t.ax), cy: f1(t.ay), r: 2.4, class: 'wdot' }) + svgEl('rect', { x: f1(X), y: f1(t.y), width: t.wd, height: t.hh, rx: 7, fill: 'transparent' }) + '</g>'; }
       const gx = X + t.wd - 15, gy = t.y + (t.why.length ? 12 : t.hh / 2), glyph = !t.press ? '' : mxC && !t.nw ? '<g transform="translate(' + f1(gx - 5.5) + ' ' + f1(gy - 5.1) + ') scale(0.85)">' + svgEl('path', { d: 'M1.8 3.7h8.4M8.3 1.8l1.9 1.9-1.9 1.9M10.2 8.3H1.8M3.7 6.4 1.8 8.3l1.9 1.9', class: 'wg sw' }) + '</g>' : t.on ? svgEl('path', { d: 'M' + f1(gx - 3.5) + ' ' + f1(gy + 1.5) + 'l3.5 -3.5l3.5 3.5', class: 'wg' }) : svgEl('path', { d: 'M' + f1(gx - 3.5) + ' ' + f1(gy - 1.5) + 'l3.5 3.5l3.5 -3.5', class: 'wg' });
-      return (t.rows ? svgEl('rect', { x: f1(X), y: f1(t.y), width: t.wd, height: f1(t.hh + t.mh), rx: 9, class: 'pmall' }) : '') + '<g class="wl' + (an ? ' pop' : '') + (t.on ? ' on' : '') + (t.rows ? ' op' : '') + (t.nw ? ' nw' : '') + (t.dim ? ' dim' : '') + '" data-sl="' + t.sl + '"' + (t.press ? ' data-wl="' + t.sl + '" tabindex="0" role="button" aria-pressed="' + t.on + '" aria-label="' + esc(t.full || t.name) + '. ' + (mxC && !t.nw ? 'Put the next piece on' : t.on ? 'Close the other choices' : 'Show other choices') + '"' : '') + ' style="--d:' + (0.5 + i * 0.08) + 's">' + svgEl('line', { x1: f1(t.ax), y1: f1(t.ay), x2: f1(X), y2: f1(cy), class: 'mk' }) + svgEl('circle', { cx: f1(t.ax), cy: f1(t.ay), r: 2.4, class: 'wdot' }) + (phone && t.press && !t.rows && t.hh < 38 ? svgEl('rect', { x: f1(X - 4), y: f1(t.y - 3), width: t.wd + 8, height: t.hh + 6, fill: 'transparent' }) : '') + svgEl('rect', { x: f1(X), y: f1(t.y), width: t.wd, height: t.hh, rx: 7, fill: '#fff' }) +
+      return (t.rows ? svgEl('rect', { x: f1(X), y: f1(t.y), width: t.wd, height: f1(t.hh + t.mh), rx: 9, class: 'pmall' }) : '') + '<g class="wl' + (an ? ' pop' : '') + (t.on ? ' on' : '') + (t.rows ? ' op' : '') + (t.nw ? ' nw' : '') + (t.dim ? ' dim' : '') + '" data-sl="' + t.sl + '"' + (t.press ? ' data-wl="' + t.sl + '" tabindex="0" role="button" aria-pressed="' + t.on + '" aria-label="' + esc(t.full || t.name) + '. ' + (mxC && !t.nw ? 'Put the next piece on' : t.on ? 'Close the other choices' : 'Show other choices') + '"' : '') + ' style="--d:' + (0.5 + i * 0.08) + 's">' + svgEl('line', { x1: f1(t.ax), y1: f1(t.ay), x2: f1(phoneL ? X + t.wd : X), y2: f1(cy), class: 'mk' }) + svgEl('circle', { cx: f1(t.ax), cy: f1(t.ay), r: 2.4, class: 'wdot' }) + (phone && t.press && !t.rows && t.hh < 38 ? svgEl('rect', { x: f1(X - 4), y: f1(t.y - 3), width: t.wd + 8, height: t.hh + 6, fill: 'transparent' }) : '') + svgEl('rect', { x: f1(X), y: f1(t.y), width: t.wd, height: t.hh, rx: 7, fill: '#fff' }) +
         (t.pw ? '<image class="wpic" href="' + t.pc.url + '" x="' + f1(X + 5) + '" y="' + f1(t.y + 4) + '" width="' + t.pw + '" height="' + t.pw + '" preserveAspectRatio="xMidYMid meet"/>' : '') +
         svgEl('text', { x: f1(X + 11 + (t.pw ? t.pw + 2 : 0)), y: f1(t.y + (t.why.length ? 16.3 : t.hh / 2 + 4.3)), class: 'tx', style: 'font-weight:600;font-size:12px' }, esc(t.name)) + t.why.map((l, k) => svgEl('text', { x: f1(X + 11 + (t.pw ? t.pw + 2 : 0)), y: f1(t.y + 31.5 + k * 15), class: 'tx wy' }, esc(l))).join('') + glyph + '</g>' + (t.rows ? menuOf(t) : ''); }).join('');
   }
@@ -1357,7 +1360,7 @@
     const p = prof(), c = clothNow(), act = actCloth(), own = ownNames();
     const filters = [['all', 'All'], ['near', 'Near the face'], ['away', 'Below the waist']].concat(own.length ? [['own', 'Owned']] : []);
     /* r67: the person sets their skin colour here: ten colours, light to dark. First when there is none, last when there is one. */
-    const skinSec = !p.me ? '' : sec(p.skin ? 'My skin colour' : 'Choose your skin colour', '<div class="tpick skinrow" data-k="skin" role="group" aria-label="Skin colours, light to dark" style="--n:10">' + MONK.map((x, i) => '<button style="background:' + x + '" data-monk="' + i + '" aria-label="Skin colour ' + (i + 1) + ' of 10" title="Skin colour ' + (i + 1) + ' of 10" aria-pressed="' + (p.skin === x) + '"></button>').join('') + '</div>', '', 'first');
+    const skinSec = !p.me ? '' : sec(p.skin ? 'My skin colour' : 'Choose your skin colour', '<div class="tpick skinrow" data-k="skin" role="group" aria-label="Skin colours, light to dark" style="--n:10">' + MONK.map((x, i) => '<button style="background:' + x + '" data-monk="' + i + '" aria-label="Skin colour ' + (i + 1) + ' of 10" title="Skin colour ' + (i + 1) + ' of 10" aria-pressed="' + (p.skin === x) + '"></button>').join('') + '</div><button type="button" class="btn sm" data-skinmore>Hair, eyes and skin diary</button>', '', 'first');
     /* r69: the skin colour decides every answer of this tab, so it is the first block */
     let h = banner() + head('Colour') + skinSec + '<section class="sec r' + (p.me ? '' : ' first') + '"><h2 class="sr">' + (c.b ? 'Two colours near the face' : 'Colour near the face') + '</h2><div id="clothbox">' + clothBox() + '</div></section>', k = '';
     if (p.skin || own.length) k += '<div class="seg wide" role="group" aria-label="Which colours to show">' + filters.filter(x => p.skin || x[0] === 'all' || x[0] === 'own').map(x => '<button data-filter="' + x[0] + '" aria-pressed="' + (state.filter === x[0]) + '">' + x[1] + '</button>').join('') + '</div>';
@@ -1724,7 +1727,7 @@
     const lk = lookNow(), early = p.me && list.length < 3;
     /* on a phone the box, its examples and its messages are at the lower edge of the screen, on every tab (dockSync). My clothes has no box: its job is the list of clothes */
     const askbox = isPhone() || sb === 'clothes' ? '' : '<div class="askfirst r">' + askbarHTML() + '<p class="note askmsg" role="status">' + askmsgHTML() + '</p>' + egHTML() + '<div class="asklog" role="status">' + asklogHTML() + '</div><p class="rcpt">' + rcptInner() + '</p>' + (sb === 'style' && !state.asking ? askAIHTML(lk) : '') + '</div>';
-    let h = banner(sb === 'clothes') + head('Closet') + askbox + (sb === 'clothes' && window.GFPicks ? window.GFPicks.strip() : '');
+    let h = banner(sb === 'clothes') + head('Closet') + (sb === 'clothes' && state.shown && state.shown.sig === wearSig(wearMap()) ? '<p class="note gfshown" role="status">On the figure: <b>' + esc(state.shown.note) + '</b></p>' : '') + askbox + (sb === 'clothes' && window.GFPicks ? window.GFPicks.strip() : '');
     /* ---- Shop for me: one thing to buy. Before a round: what will happen, in three steps. In a round: the card on the figure, and its facts here ---- */
     if (sb === 'shop') {
       if (lk && lk.deck) return h + '<div class="r" id="lookbox">' + lookHTML(lk) + '</div>' + learnHTML();
@@ -3428,6 +3431,7 @@
     /* skin */
     if ((el = c('[data-tone]'))) { const k = el.dataset.tone; state.tonePick = state.tonePick === k ? null : k; const tp = $('tpick'); if (tp) { tp.innerHTML = tonePickHTML(); document.querySelectorAll('[data-tone]').forEach(b => b.setAttribute(b.classList.contains('btn') ? 'aria-pressed' : 'aria-expanded', state.tonePick === b.dataset.tone)); plateMore(); } return; }
     if ((el = c('[data-toneset]'))) return setTone(state.tonePick, el.dataset.toneset);
+    if (c('[data-skinmore]')) return go(0);
     if ((el = c('[data-monk]'))) return keepReading(MONK[+el.dataset.monk], 0, 'Skin colour chosen from the list.');
     if (c('#pwbtn')) { state.photo.white = !state.photo.white; readPhoto(); renderPlate(false); drawPhoto(); if (state.photo.hex) showSkin(state.photo.hex, 1); return; }
     if (c('#pkeep')) { const f = state.photo; if (f && f.hex) keepReading(f.hex, f.even, ($('pnote').value || '').trim().slice(0, 140), f.more ? f.tone : null, f.white && f.whiteOk === true); return; }
@@ -3455,7 +3459,7 @@
     if ((el = c('[data-seecloth]'))) { const w = S.W[el.dataset.seecloth]; const cn = clothNow(); cn.a = { n: w.name, hex: w.hex }; state.slot = 'a'; return go(1); }
     /* fit */
     if ((el = c('[data-edit]'))) return editMeasure(el.dataset.edit);
-    if ((el = c('[data-step]'))) { const id = el.closest('.ms').dataset.f, d = +el.dataset.step; setHot(id); return setMeasure(id, mNow()[id] + d, d); }
+    if ((el = c('[data-step]'))) { const id = el.closest('.ms').dataset.f, d = +el.dataset.step; setHot(id); const cur = mNow()[id]; return setMeasure(id, state.units === 'in' ? (Math.round(cur / 2.54 * 2) + Math.sign(d)) * 1.27 : cur + d, d); }
     if ((el = c('[data-units]'))) { state.units = el.dataset.units; persist(true); renderPlate(false); return renderMarks(false); }
     if ((el = c('[data-pin]'))) { state.pin = +el.dataset.pin; document.querySelectorAll('[data-pin]').forEach(x => x.setAttribute('aria-pressed', x === el)); renderCover(false); return renderMarks(false); }
     /* closet */
@@ -3534,9 +3538,6 @@
     if ((el = c('[data-seecol]'))) { if (!/^#[0-9a-f]{6}$/i.test(el.dataset.seecol)) return; const cn = clothNow(); cn.a = { n: el.dataset.seename || 'Colour', hex: el.dataset.seecol }; state.slot = 'a'; persist(false); return go(1); }
     if (c('#pickfit')) return pickOutfit();
     if ((el = c('[data-piece]'))) return MV.wrap(() => { const k = prof().key, full = !!state.draft || !!state.confirmRm || !!lookNow() || subOf(3) !== 'clothes';
-      /* the row of clothes: a coat, shoes or an accessory that the figure wears comes off with a second press. (A top, a skirt, trousers or a dress is changed by pressing another one.) */
-      if (!full && el.classList.contains('hang')) { const q = byId(el.dataset.piece), w = wearMap(); if (q && S.isOver(q) && w[slotP(q)] === q.id && state.sel[k] === q.id) { delete w[slotP(q)];   /* r165: only the item that is shown; the first press on a worn item shows it */
-        const nx = state.sel[k] !== q.id && byId(state.sel[k]) ? state.sel[k] : w.top || w.dress || w.lower || Object.keys(w).map(s => w[s])[0]; if (!nx) { putOn(w, q); return; } state.sel[k] = nx; persist(false); return wearChange(); } }
       /* a new top keeps the skirt, a new skirt keeps the top, and a coat or shoes go over the two */
       { const was = full ? null : curPiece(), nw = byId(el.dataset.piece); if (was && nw && was.id !== nw.id && !S.isOver(was)) { const wp = partnerOf(was); if (S.goesWith(nw, was)) state.partner[k + ':' + nw.id] = was.id; else if (wp && S.goesWith(nw, wp)) state.partner[k + ':' + nw.id] = wp.id; if (S.isOver(nw)) { state.base = state.base || {}; state.base[k] = was.id; } } }
       state.sub[3] = 'clothes'; state.draft = null; state.confirmRm = null; if (state.sel[k] === el.dataset.piece && !full) { if (el.classList.contains('hang')) MV.kick(el.dataset.piece, 190); return; } state.look[k] = null; state.sel[k] = el.dataset.piece; persist(false); if (stage && !reduced()) { stage.hold(); applyStage(); stage.transition('wipe', 420); } else applyStage(); if (full) renderPlate(false); else updPiece(); renderMarks(false); return; });
@@ -3908,12 +3909,12 @@
     keepPick: (x, buy, cut) => { if (state.me.pieces.length >= MAXP) return ''; const p = window.GoFigureApp.makePiece(x); if (!p) return ''; state.me.pieces.unshift(p); (state.me.buy = state.me.buy || {})[p.id] = buy; if (cut) { cuts[p.id] = cut; saveCuts(); } state.sel.me = p.id; return p.id; },
     showLook: (name, items) => { jump(3); if (!items.length) return; const l = { id: 'p:' + Math.random().toString(36).slice(2, 8), style: 'claude', styleName: 'Picked for me', name: String(name).slice(0, 60), items: SK.sortItems(items), typed: true, tuck: false }; l.mine = items.filter(x => x.own).length; l.why = []; const arr = state.clooks.me = state.clooks.me || []; arr.unshift(l); if (arr.length > 8) arr.length = 8; subApply('style'); state.style.me = 'claude'; state.look.me = l.id; redraw(); },
     /* own clothes go on the figure, in My clothes */
-    wearIds: ids => { jump(3); subApply('clothes'); const l = ids.map(byId).filter(Boolean); if (!l.length) return; const k = prof().key, w = wearMap(); Object.keys(w).forEach(x => delete w[x]); if (state.wearX) delete state.wearX[k]; l.forEach(p => putOn(w, p)); state.sel[k] = (l.find(x => !S.isOver(x)) || l[0]).id; redraw(); },
+    wearIds: (ids, note) => { state.shown = null; jump(3); subApply('clothes'); const l = ids.map(byId).filter(Boolean); if (!l.length) return; const k = prof().key, w = wearMap(); Object.keys(w).forEach(x => delete w[x]); if (state.wearX) delete state.wearX[k]; l.forEach(p => putOn(w, p)); state.sel[k] = (l.find(x => !S.isOver(x)) || l[0]).id; if (note) state.shown = { note, sig: wearSig(w) }; redraw(); },
     showPiece: id => { jump(3); if (!byId(id)) return; window.GFWear.reset(); subApply('clothes'); state.sel[prof().key] = id; redraw(); },
     /* what an AI chat left through the MCP connector (js/server.js): the same checks as for a pasted answer, and the person sees it with "Undo" */
     deliver: d => { if (d && d.picks) return window.GFPicks.deliver(d.picks); if (d && d.closed) return window.GFPicks.closed(d.closed); if (d && d.outfit) { const o = d.outfit, its = (Array.isArray(o.ids) ? o.ids : []).map(id => state.me.pieces.find(p => p.id === id)).filter(Boolean); if (!its.length) return false; if (!isMe()) setWho('me', true); const n = (state.me.kept || []).length, k = keepOutfit(SK.sortItems(its.map(p => Object.assign({}, p, { own: true }))), String(o.name || 'Outfit'), String(o.want || ''), !o.want); if (!k) return false;
         state.sub = state.sub || {}; state.sub[3] = 'style'; state.style.me = 'claude'; state.look.me = k.id; persist(true); refreshAll(); slip('Your AI chat suggests: ' + k.name + '.', (state.me.kept || []).length > n ? () => { unkeepOutfit(k.id); refreshAll(); slip('Removed again.'); } : null); return true; }
-      return !applyDelivery(d); }, applyStage: () => applyStage(), has3d: () => !!stage, bodyPhoto: f => jump(2, () => openBody(f)), readSkin: (hex, tone) => keepReading(hex, 0, 'Skin colour read from the face photo.', tone), S, state, cuts, MAX: MAXP, payload, isMe, setWho, slip, cutFrom, nameCloth, useGuess, clothFrom, addPieces, safe: () => safe, aiSees: () => !!cap.sample && cap.images !== false, editing: () => !!(state.draft || state.photo || state.start || state.confirmRm),
+      return !applyDelivery(d); }, applyStage: () => applyStage(), has3d: () => !!stage, sharp: () => !stage || (stage.shown === stage.ldr && !stage.tr && !stage.lay && !stage.xf && !(stage.D && stage.D.live)), bodyPhoto: f => jump(2, () => openBody(f)), readSkin: (hex, tone) => keepReading(hex, 0, 'Skin colour read from the face photo.', tone), S, state, cuts, MAX: MAXP, payload, isMe, setWho, slip, cutFrom, nameCloth, useGuess, clothFrom, addPieces, safe: () => safe, aiSees: () => !!cap.sample && cap.images !== false, editing: () => !!(state.draft || state.photo || state.start || state.confirmRm),
     outfit: () => outfitNow().map(p => Object.assign({}, p, { hex: p.colours && p.colours[0] ? p.colours[0].hex : '' })),
     /* a whole profile from a file or from the server. show: something on the page has changed. mine: it counts as a change by the person */
     takeProfile: (p, pics, show, mine) => { applySaved(p); wiped = false; Object.keys(cuts).forEach(k => delete cuts[k]); Object.assign(cuts, pics); saveCuts(); if (show) { state.sel.me = null; delete state.look.me; state.confirmRm = null; } if (mine) persist(true); else saveLocal(); if (show) redraw(); } };

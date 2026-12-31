@@ -287,7 +287,7 @@
       const wool = (/wool|cashmere|merino|alpaca|mohair/i.exec(p.cloth || '') || [''])[0];
       if (w >= 1.9 && coldish && wool) return cap1(wool.toLowerCase()) + ' keeps you warm' + (Tn ? ' at ' + Tn : T ? '' : ' on a cold day');
       if (v === 'yes') return countWords(c) <= 2 ? c + ' is good near your face' : 'This colour is good near your face';
-      return w >= 1.9 ? (Tn ? 'Warm enough for ' + Tn : T ? 'Warm enough' : 'Warm for a cold day') : BI[band] >= BI.warm ? 'Light cloth for a warm day' : sl === 'dress' ? 'One piece, easy to wear' : 'Easy to wear under a jacket'; }
+      return w >= 1.9 ? (Tn ? 'Warm enough for ' + Tn : T ? 'Warm enough' : BI[band] >= BI.warm ? 'May feel hot in this weather' : BI[band] <= BI.cold ? 'Warm for a cold day' : 'Warm cloth for a cool day') : BI[band] >= BI.warm ? 'Light cloth for a warm day' : sl === 'dress' ? 'One piece, easy to wear' : 'Easy to wear under a jacket'; }
     if (sl === 'bottom') return ow.bottom || (BI[band] >= BI.warm && (w <= 0.7 || /linen|silk/i.test(p.cloth || '')) ? 'Light cloth for a ' + band + ' day' : coldish ? (warmthOf(p) >= 1 ? 'Covers your legs in the cold' : 'Wear it with tights in the cold') : 'Goes with the top');
     if (sl === 'shoes') return need && need.wet ? 'Closed shoes for wet ground' : ow.shoes || (need && need.snow && p.hem !== 'low' ? 'Boots for snow on the ground' : BI[band] <= BI.cold && p.hem !== 'low' ? 'Boots keep your feet warm' : /sandal/.test(p.cut || '') ? 'Open shoes for a warm day' : p.cut === 'pump' || p.cut === 'block' ? 'A heel makes the outfit more formal' : 'Easy to walk in');
     if (sl === 'bag') return p.hem === 'back' ? 'Both hands stay free' : ow.bag || 'Holds what you take with you';

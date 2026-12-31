@@ -156,12 +156,12 @@
   const NECK = { high: 'high necks', turtle: 'high necks', crew: 'round necks', scoop: 'low round necks', v: 'V-necks', boat: 'wide necks', square: 'square necks', strap: 'straps', hood: 'hoods' };
   const SLV = { none: 'sleeveless things', cap: 'very short sleeves', short: 'short sleeves', elbow: 'sleeves to the elbow', threeq: 'sleeves below the elbow', long: 'long sleeves' };
   const KINDS = { top: 'tops', trousers: 'trousers', skirt: 'skirts', dress: 'dresses', layer: 'jackets and coats', shoes: 'shoes', bag: 'bags', hat: 'hats', scarf: 'scarves', belt: 'belts', tights: 'tights' };
-  const CUT = { 'top:knit': 'sweaters', 'top:shirt': 'shirts', 'trousers:jeans': 'jeans', 'trousers:tailored': 'formal trousers', 'trousers:wide': 'wide trousers', 'trousers:slim': 'narrow trousers', 'shoes:sneaker': 'sports shoes', 'shoes:loafer': 'loafers', 'shoes:pump': 'heeled shoes', 'layer:trench': 'trench coats', 'layer:knit': 'cardigans' };
+  const CUT = { 'top:knit': 'sweaters', 'top:shirt': 'shirts', 'trousers:jeans': 'jeans', 'trousers:tailored': 'formal trousers', 'trousers:wide': 'wide trousers', 'trousers:slim': 'narrow trousers', 'shoes:sneaker': 'sports shoes', 'shoes:loafer': 'loafers', 'shoes:pump': 'heeled shoes', 'layer:jacket': 'short jackets', 'layer:trench': 'trench coats', 'layer:knit': 'cardigans' };
   const FM = ['sports clothes', 'casual outfits', 'smart outfits', 'formal outfits'];
   function words(f) {
     const [g, a, b] = f.split(':');
     if (g === 'c') return a; if (g === 'kc') return b + ' ' + (KINDS[a] || a); if (g === 'pair') return a.replace('+', ' with '); if (g === 'neck') return NECK[a] || a + ' necks'; if (g === 'slv') return SLV[a] || a + ' sleeves';
-    if (g === 'cut') return CUT[a + ':' + b] || b.replace(/-/g, ' ') + ' ' + (KINDS[a] || a); if (g === 'len') return (b === 'waist' || b === 'hip' ? b + '-length' : b.replace(/-/g, ' ')) + ' ' + (KINDS[a] || a);
+    if (g === 'cut') return CUT[a + ':' + b] || b.replace(/-/g, ' ') + ' ' + (KINDS[a] || a); if (g === 'len') return (b === 'short' || b === 'cropped' ? b : b + '-length') + ' ' + (KINDS[a] || a);
     if (g === 'cl') return a.replace(/-/g, ' '); if (g === 'pat') return a.replace(/-/g, ' ') + ' patterns'; if (g === 'st') return 'the ' + a + ' style'; if (g === 'fm') return FM[+a] || 'this kind of outfit';
     if (g === 'tone') return a + ' outfits'; if (g === 'con') return a === 'high' ? 'strong contrast' : 'colours close to each other'; if (g === 'has') return a === 'layer' ? 'outfits with a jacket or coat' : a === 'tights' ? 'tights' : 'outfits with a ' + a;
     if (g === 'price') return a === 'high' ? 'higher prices' : a === 'low' ? 'low prices' : 'middle prices'; if (g === 'shop') return 'things from ' + f.slice(5); return f;
@@ -171,7 +171,8 @@
   function lessons(me, today, max) {
     const seen = {}, per = {}, out = [];
     [...weights(me, today)].filter((e) => Math.abs(e[1].v) >= 0.18 && e[1].total).sort(rank).forEach(([f, w]) => {
-      const g = group(f), t = words(f); if (out.length >= (max || 8) || seen[t] || (per[g] || 0) >= 2) return; seen[t] = 1; per[g] = (per[g] || 0) + 1;
+      const g = group(f), t = words(f);
+      if (out.length >= (max || 8) || seen[t] || (per[g] || 0) >= 2) return; seen[t] = 1; per[g] = (per[g] || 0) + 1;
       out.push({ f, v: w.v, text: w.v > 0 ? 'You like ' + t + ' (' + w.up + ' of ' + w.total + ').' : 'You turn down ' + t + ' (' + (w.total - w.up) + (w.total - w.up === 1 ? ' time).' : ' times).') });
     });
     return out;

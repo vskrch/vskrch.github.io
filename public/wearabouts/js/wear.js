@@ -71,6 +71,8 @@
     g.font = '400 46px ' + disp; g.fillText('WEARABOUTS', 64, H - 52); return new Promise((ok) => c.toBlob(ok, 'image/png'));
   }
   async function share(items) {
+    /* just after a change the figure is a rough draft: the picture waits for the sharp one */
+    if (!app().sharp()) { app().slip('Making the picture…'); for (const end = Date.now() + 15000; !app().sharp() && Date.now() < end;) await new Promise((ok) => setTimeout(ok, 100)); }
     const b = await card(items).catch(() => null); if (!b) return app().slip('The picture could not be made.'); const file = new File([b], 'outfit-' + today() + '.png', { type: 'image/png' }), url = URL.createObjectURL(b), can = !!(navigator.canShare && navigator.canShare({ files: [file] })), face = app().has3d() && app().isMe() && !!window.GoFigureFace.now();
     const d = window.GFBox('sharebox', 'Share', '<img id="sharepic" alt="The outfit with the names of its clothes">' + (face ? '<p>Your face is on the figure, so it is in this picture.</p>' : '') + '<div class="acts-row">' + (can ? '<button type="button" class="btn solid" data-s>Share</button>' : '') + '<a class="btn' + (can ? '' : ' solid') + '" download="' + file.name + '">Save the picture</a></div><p class="say" role="status"></p>');
     d.querySelector('#sharepic').src = url; d.querySelector('a').href = url; d.addEventListener('close', () => setTimeout(() => URL.revokeObjectURL(url), 10000));
