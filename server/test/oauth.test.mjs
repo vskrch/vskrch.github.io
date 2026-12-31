@@ -170,8 +170,8 @@ describe('OAuth: AI apps connect by signing in', { concurrency: true }, () => {
     const again = await decide(s, who, req.id); assert.equal(again.status, 404, again.text); assert.equal(again.d?.redirect, undefined);
     const first = pair(await exchange(s, client, req, to.searchParams.get('code')));
     const list = await mcp(s, first.access_token); assert.equal(list.status, 200, list.text); const have = list.d.result.tools.map((t) => t.name);
-    for (const n of ['get_closet', 'get_forecast', 'save_outfit', 'add_clothes', 'pick_for_me', 'try_outfit']) assert.ok(have.includes(n), n);
-    assert.equal(have.length, 6);
+    for (const n of ['get_closet', 'get_forecast', 'save_outfit', 'add_clothes', 'pick_for_me', 'try_outfit', 'get_requests', 'close_request']) assert.ok(have.includes(n), n);
+    assert.equal(have.length, 8);
     assert.equal((await tool(s, first.access_token, 'get_closet')).structuredContent.items[0].name, 'Navy sweater');
     const second = pair(await refresh(s, client, first.refresh_token));
     assert.notEqual(second.access_token, first.access_token); assert.notEqual(second.refresh_token, first.refresh_token);

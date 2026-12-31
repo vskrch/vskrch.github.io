@@ -14,12 +14,17 @@
   const askUrl = (ai, prompt) => { const q = encodeURIComponent(prompt); return ai === 'chatgpt' ? 'https://chatgpt.com/?q=' + q : 'https://muse.ai/' + (q.length <= 4000 ? '?prompt=' + q : ''); };
   /* the apps that signed in -> which of the two chats can use this closet */
   const linkedTo = (apps) => Object.keys(AI).filter((ai) => (apps || []).some((a) => [a.known, a.name, a.host].join(' ').toLowerCase().includes(ai)));
-  const PHOTOS = ' I want to see photos. Large chains and department stores (H&M, Mango, Simons, Aritzia and others) do not let my app show theirs. So leave them out and choose from brands’ own shops where the address of a product has “/products/” in it (search with inurl:products), and take another shop only for a piece that you cannot find there.';
   /* for a chat that is connected (GFShop.askLinked): it sends the products itself, and the code block is only for when that fails */
-  const linkedPrompt = (question, named) => question + (named ? '' : '\n' + PHOTOS.trim()) + '\nDo not buy anything. Then tell me in one sentence what you sent. If the connector does not work, say so, and give the same products as JSON in one code block: {"items":[…],"outfits":[…]}, with the fields of pick_for_me.';
+  const linkedPrompt = (question, named) => question + (named ? '' : '\n' + g.GFShop.PHOTOS.trim()) + '\nDo not buy anything. Then tell me in one sentence what you sent. If the connector does not work, say so, and give the same products as JSON in one code block: {"items":[…],"outfits":[…]}, with the fields of pick_for_me.';
   /* the same for shopping. question: all that a chat needs (GFShop.ask), so that it works in any chat, connected to Wearabouts or not. named: the person named shops, so none is preferred. The answer comes back by copy and paste, or by itself from a connected chat */
-  const shopPrompt = (question, connected, named) => question + '\n\nOnly the name, the kind and the address of the product page are a must. Give a product also when its size, stock or photo is not known: leave those fields empty and say so in the note. Never send an empty list when you found product pages. Try to find the address of each product photo.' + (named ? '' : PHOTOS) + '\n\nPut the JSON in one code block, so that I can copy it. Do not buy anything.' + (connected ? ' If this chat has my Wearabouts connector, also send the same products with its pick_for_me tool, once. When that does not work, the code block is enough.' : '');
-  Object.assign(C, { connectId, safeRedirect, appName, askPrompt, askUrl, shopPrompt, linkedPrompt, linkedTo });
+  const shopPrompt = (question, connected, named) => question + '\n\nOnly the name, the kind and the address of the product page are a must. Give a product also when its size, stock or photo is not known: leave those fields empty and say so in the note. Never send an empty list when you found product pages. Try to find the address of each product photo.' + (named ? '' : g.GFShop.PHOTOS) + '\n\nPut the JSON in one code block, so that I can copy it. Do not buy anything.' + (connected ? ' If this chat has my Wearabouts connector, also send the same products with its pick_for_me tool, once. When that does not work, the code block is enough.' : '');
+  /* sent one time to Muse: from then on it looks by itself for requests that wait in Wearabouts (js/picks.js) */
+  const checkPrompt = () => ['Set up a recurring task that runs every hour, and run it once now. Each time:',
+    '1. Use my Wearabouts connector (or the skill that you saved for it) and call get_requests. This tool is new, so read the list of tools of the connector again first.',
+    '2. If a request is waiting, do what it says, and send the products with pick_for_me and its request_id. When nothing suits, call close_request.',
+    '3. If nothing is waiting, stop, and write nothing to me.',
+    'If it is possible, allow this task to use Wearabouts without asking me each time. Do not buy anything.'].join('\n');
+  Object.assign(C, { connectId, safeRedirect, appName, askPrompt, askUrl, shopPrompt, linkedPrompt, linkedTo, checkPrompt });
   if (typeof window === 'undefined') return; // the tests load only the part above
 
   const S = () => window.GFServer, el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -122,6 +127,7 @@
   window.GFConsent = { pending: () => !!(pending() || held), open };
 
   /* ---- Ask ChatGPT, Ask Muse: the AI works in its own chat with this closet, and its outfit comes back through the inbox (js/server.js) ---- */
+  const CHECKED = 'wearabouts-musecheck', checked = () => { try { return localStorage.getItem(CHECKED) === '1'; } catch (e) { return false; } };
   const LAST = 'wearabouts-askai', EVERY = 15000, LIMIT = 600000;
   /* one wait for an outfit and one for products, each ended by its own answer. waits[kind]: { ai, until, copied } */
   const waits = {}, falls = {}, SHOP = 'wearabouts-askshop', SHOPLIMIT = 1800000; let timer = 0;
@@ -132,10 +138,14 @@
   const can = () => { const c = S() && S().load(); return !!(c && c.sync) && !S().ended() && !window.claude; }; // an AI that is connected here answers itself
   const esc = (s) => String(s).replace(/[&<>"]/g, (x) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[x]));
   /* which chats are connected: asked when the buttons are shown, at most once a minute */
-  let linked = [], seen = 0;
+  let linked = [], seen = 0, museAt; // when Muse last used the connector: '' never, undefined not asked yet
   async function look() {
     if (!can() || Date.now() - seen < 60000) return; seen = Date.now();
-    try { const now = linkedTo((await S().call('/v1/connector')).apps); if (now.join() !== linked.join()) { linked = now; paint(); } } catch (e) { /* then the long question is used, which needs no connection */ }
+    try {
+      const apps = (await S().call('/v1/connector')).apps || [], now = linkedTo(apps), used = apps.filter((a) => linkedTo([a]).includes('muse')).map((a) => a.used || '').sort().pop() || '', later = used !== museAt; museAt = used;
+      if (now.join() !== linked.join()) { linked = now; paint(); }
+      if (later && window.GFPicks && window.GFPicks.waiting()) window.GFPicks.draw();
+    } catch (e) { /* then the long question is used, which needs no connection */ }
   }
   const isLinked = (ai) => can() && linked.includes(ai);
   function inner(kind) {
@@ -145,14 +155,17 @@
     if (wait && shop) return h + '<ol class="pksteps"><li>' + (wait.ai === 'muse' ? 'Paste the question in Muse and send it.' : 'Send the question in ChatGPT.' + (wait.copied ? ' If it is not filled in, paste it.' : '')) + '</li><li>When the answer is complete, copy it.</li><li>Come back and press the button.</li></ol><div class="acts-row"><button type="button" class="btn solid" data-pkpasteclip>Paste the answer</button><button type="button" class="link gftap" data-askstop>Start over</button></div>' + (can() ? '<p class="m">If ' + AI[wait.ai] + ' is connected to Wearabouts, the products can also appear by themselves.</p>' : '');
     if (wait) return h + '<p class="m">' + (wait.copied ? 'Copied. Paste it in Muse and send it. ' : '') + 'Waiting for ' + AI[wait.ai] + '. ' + 'Its outfit appears here.' + '</p><button type="button" class="link gftap" data-askstop>Stop waiting</button>';
     const two = (last() === 'muse' ? ['muse', 'chatgpt'] : ['chatgpt', 'muse']).sort((a, b) => isLinked(b) - isLinked(a)), on = two.filter(isLinked).map((ai) => AI[ai]);
-    return h + '<p class="m">' + (shop && on.length ? on.join(' and ') + (on.length > 1 ? ' are' : ' is') + ' connected. Press the button and send the question there: it looks at your closet, shops, and the products appear here. Nothing is bought.' : shop ? 'No key and no connection needed. The chat gets your words, these boxes, your colours and style, and the names of your clothes. Nothing is bought.' : 'Or ask in your own AI chat.') + '</p><div class="acts-row">' + two.map((ai, i) => '<button type="button" class="btn sm' + (i ? '' : ' solid') + '" data-askai="' + ai + '">Ask ' + AI[ai] + (shop ? ' to shop' : '') + '</button>').join('') + (shop || on.length ? '' : '<button type="button" class="link gftap" data-asksetup>Connect it first</button>') + '</div>';
+    const setup = '<button type="button" id="gfmusesetup" data-musesetup class="';
+    if (shop && isLinked('muse') && checked()) return h + '<p class="m">Your request waits here until Muse looks, for example every hour. Muse may ask you to allow it. Nothing is bought.</p><div class="acts-row"><button type="button" class="btn sm solid" id="gfaskqueue" data-askqueue>Ask Muse to shop</button><button type="button" class="btn sm" data-askai="muse">Do it in Muse now</button><button type="button" class="btn sm" data-askai="chatgpt">Ask ChatGPT to shop</button></div><p>' + setup + 'link gftap">Set up Muse again</button></p>';
+    const quiet = shop && isLinked('muse') ? '<h3>Let Muse pick up requests from here</h3><p class="m">Set it up one time in Muse. After that your request waits here, and Muse picks it up by itself, for example every hour.</p><div class="acts-row">' + setup + 'btn sm">Set it up in Muse</button></div>' : '';
+    return h + '<p class="m">' + (shop && on.length ? on.join(' and ') + (on.length > 1 ? ' are' : ' is') + ' connected. Press the button and send the question there: it looks at your closet, shops, and the products appear here. Nothing is bought.' : shop ? 'No key and no connection needed. The chat gets your words, these boxes, your colours and style, and the names of your clothes. Nothing is bought.' : 'Or ask in your own AI chat.') + '</p><div class="acts-row">' + two.map((ai, i) => '<button type="button" class="btn sm' + (i ? '' : ' solid') + '" data-askai="' + ai + '">Ask ' + AI[ai] + (shop ? ' to shop' : '') + '</button>').join('') + (shop || on.length ? '' : '<button type="button" class="link gftap" data-asksetup>Connect it first</button>') + '</div>' + quiet;
   }
   /* words: what the person asked for; mine: the outfit is from the person's own closet */
   const html = (words, mine) => (mine && words && can() ? look() && '<div class="gfask" data-gfask="' + esc(words) + '">' + inner('outfit') + '</div>' : '');
   /* in Picked for you (js/picks.js): the words are read from its boxes at the press */
   const shopHTML = () => look() && '<div class="gfask" data-gfshop>' + inner('shop') + '</div>';
   const kindOf = (box) => ('gfshop' in box.dataset ? 'shop' : 'outfit');
-  const paint = () => document.querySelectorAll('.gfask').forEach((x) => { const had = x.contains(document.activeElement); x.innerHTML = inner(kindOf(x)); if (had) { const f = x.querySelector('[data-pkpasteclip], [data-askstop], [data-askai]'); if (f) f.focus(); } });
+  const paint = () => document.querySelectorAll('.gfask').forEach((x) => { const had = x.contains(document.activeElement); x.innerHTML = inner(kindOf(x)); if (had) { const f = x.querySelector('[data-pkpasteclip], [data-askstop], [data-askqueue], [data-askai]'); if (f) f.focus(); } });
   /* no kind: both */
   function stop(kind, said) { (kind ? [kind] : ['outfit', 'shop']).forEach((k) => { delete waits[k]; delete falls[k]; }); keep(); if (!waits.outfit && !waits.shop) clearTimeout(timer); paint(); if (kind !== 'outfit' && window.GFPicks) window.GFPicks.draw(); if (said) window.GFSay(said); }
   function tick() {
@@ -161,13 +174,16 @@
     const left = Object.values(waits).map((w) => w.until - Date.now()); if (!left.length) return;
     timer = setTimeout(() => { if (can() && !document.hidden && Object.values(waits).some((w) => Date.now() < w.until)) window.GFSync.now(); tick(); }, Math.min(EVERY, ...left));
   }
-  async function send(kind, ai, prompt) {
-    try { localStorage.setItem(LAST, ai); } catch (e) {}
-    const url = askUrl(ai, prompt);
-    /* first the copy, because a browser refuses it when another tab is in front; then the new tab, while the browser still counts the press; the address follows after the sync */
-    let copy = null; if (ai === 'muse' || kind === 'shop') { try { copy = navigator.clipboard.writeText(prompt).then(() => true, () => false); } catch (e) { copy = Promise.resolve(false); } }
+  /* first the copy, because a browser refuses it when another tab is in front; then the new tab, while the browser still counts the press; the address follows after the sync */
+  async function hand(ai, copying, prompt) {
+    let copy = null; if (copying) { try { copy = navigator.clipboard.writeText(prompt).then(() => true, () => false); } catch (e) { copy = Promise.resolve(false); } }
     const copied = copy ? await Promise.race([copy, new Promise((ok) => setTimeout(() => ok(false), 800))]) : false, tab = window.open('', '_blank');
     if (tab) { try { tab.opener = null; tab.document.title = 'Opening ' + AI[ai]; tab.document.body.textContent = 'Syncing your closet…'; } catch (e) {} }
+    return { copied, tab };
+  }
+  async function send(kind, ai, prompt) {
+    try { localStorage.setItem(LAST, ai); } catch (e) {}
+    const url = askUrl(ai, prompt), { copied, tab } = await hand(ai, ai === 'muse' || kind === 'shop', prompt);
     const direct = kind === 'shop' && isLinked(ai), synced = !can() || await window.GFSync.done(4000);
     if (kind === 'outfit' && S().gone()) { if (tab && tab.close) tab.close(); stop(); window.GoFigureBackup.open(); return; } // the copy is gone: say so here, not in the AI chat
     if (tab) tab.location.replace(url);
@@ -176,18 +192,36 @@
     waits[kind] = { ai, until: Date.now() + (kind === 'shop' ? SHOPLIMIT : LIMIT), copied, linked: direct }; keep(); paint(); if (kind === 'shop') window.GFPicks.draw(); tick();
     window.GFSay((copied && ai === 'muse' ? 'Copied. Paste it in Muse. ' : '') + (direct ? 'The products appear here by themselves.' : kind === 'shop' ? 'Copy its answer, and paste it here.' : 'Waiting for ' + AI[ai] + '.'));
   }
+  /* one time: Muse gets the words that set up its own task. A request that is in the boxes is saved first, so that the first run finds it */
+  async function setUp() {
+    const more = window.GFPicks.queue(true) || '', prompt = checkPrompt(), url = askUrl('muse', prompt); window.GoFigureApp.noteSent(prompt, {});
+    const { copied, tab } = await hand('muse', true, prompt), synced = await window.GFSync.done(4000);
+    if (S().gone()) { if (tab && tab.close) tab.close(); stop(); window.GoFigureBackup.open(); return; }
+    if (tab) tab.location.replace(url);
+    try { localStorage.setItem(CHECKED, '1'); } catch (e) {}
+    const notes = []; if (!tab) notes.push('The browser did not open a new tab.'); if (!copied) notes.push('The browser did not allow copying. Copy this text and paste it in Muse.'); if (!synced) notes.push('The closet could not be synced just now, so Muse may see an older copy.');
+    falls.shop = notes.length ? { ai: 'muse', url, say: notes.join(' '), text: copied ? '' : prompt } : null;
+    window.GFPicks.say('Send the message in Muse, and allow Wearabouts when it asks.' + (copied ? ' It is copied: paste it if it is not filled in.' : '') + more);
+  }
+  /* the request waits in the closet until Muse looks: no tab is opened */
+  async function wait() {
+    delete falls.shop; const more = window.GFPicks.queue() || ''; window.GFPicks.say('');
+    const synced = await window.GFSync.done(8000); if (S().gone()) { window.GFPicks.say(''); window.GoFigureBackup.open(); return; } // the copy on the server is gone: no sync will come
+    window.GFPicks.say((synced ? 'Waiting for Muse.' : 'Saved on this device. Muse sees it after the next sync.') + more);
+  }
   let sending = false;
   document.addEventListener('click', (ev) => {
-    const t = ev.target.closest && ev.target.closest('[data-askai], [data-askstop], [data-asksetup]'), box = t && t.closest('.gfask'); if (!box) return;
+    const t = ev.target.closest && ev.target.closest('[data-askai], [data-askstop], [data-asksetup], [data-askqueue], [data-musesetup]'), box = t && t.closest('.gfask'); if (!box) return;
     const kind = kindOf(box);
     if (t.matches('[data-askstop]')) { stop(kind, 'Stopped waiting.'); const f = box.querySelector('[data-askai]'); if (f) f.focus(); }
     else if (t.matches('[data-asksetup]')) window.GoFigureBackup.open('connect');
     else if (!sending) {
       sending = true;
-      send(kind, t.dataset.askai, kind === 'shop' ? (isLinked(t.dataset.askai) ? C.linkedPrompt(window.GFPicks.asked(true), window.GFPicks.named()) : C.shopPrompt(window.GFPicks.asked(), can(), window.GFPicks.named())) : askPrompt(box.dataset.gfask)).finally(() => { sending = false; });
+      if (t.matches('[data-askqueue], [data-musesetup]')) (t.matches('[data-askqueue]') ? wait() : setUp()).finally(() => { sending = false; });
+      else send(kind, t.dataset.askai, kind === 'shop' ? (isLinked(t.dataset.askai) ? C.linkedPrompt(window.GFPicks.asked(true), window.GFPicks.named()) : C.shopPrompt(window.GFPicks.asked(), can(), window.GFPicks.named())) : askPrompt(box.dataset.gfask)).finally(() => { sending = false; });
     }
   });
   window.addEventListener('gf-delivered', (ev) => { const d = ev.detail; if (d && d.outfit && waits.outfit) stop('outfit'); if (d && d.picks && waits.shop) stop('shop'); });
   if (waits.shop) tick();
-  window.GFAskAI = { html, shopHTML, stop, can, waiting: (kind) => !!waits[kind] };
+  window.GFAskAI = { html, shopHTML, stop, can, waiting: (kind) => !!waits[kind], museUsed: () => { look(); return can() ? museAt : undefined; } };
 })(globalThis);

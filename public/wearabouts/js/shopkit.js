@@ -140,5 +140,13 @@
   function named(s) { s = String(s || ''); if (/\bshops? (for )?me\b/i.test(s) && !/\b(don'?t|do not|not)\s+shop\b/i.test(s)) return true; if (/(?:^|\s)(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/|\s|$)/i.test(s)) return true; return /\b(find|search|look|shop|buy|order|pick|get|browse|check)\b/i.test(s) && /\b(on|from|at|in)\s+(the\s+)?([A-Z][\w&'’-]+|shops?|stores?|internet|web|online|sites?|websites?)\b/.test(s) && !/\b(wear|going|go)\b/i.test(s); }
   /* or the words clearly ask to buy or to shop, with an occasion or without a shop's name. "Shop" as a place ("a coffee shop", "going shopping") is not one */
   function wants(s) { s = String(s || ''); if (named(s)) return true; if (/\b(don'?t|do not|not|nothing)\s+(want\s+)?(to\s+)?(buy|shop)\b/i.test(s)) return false; return /\b(to buy|buy (me|us|a|an|some|new|something|one)|shop (for|an?|some|the)\b(?! assistant| floor| window))/i.test(s) && !/\bwear to shop\b/i.test(s) || /(^|[,.;:!?]\s*|\b(and|please|can you|could you)\s+)shop\b(?!['’-]| assistant| floor| window)/i.test(s); }
-  root.GFShop = { okHost, link, picture, shops, fromShop, same, requests, read, visit, toVisit, ask, askLinked, askOne, nameOf, kindOf, colourOf, clean, leftSay, product, wants, named, KINDS, txt };
+  /* what an AI chat is told about photos: js/connect.js and the get_requests tool */
+  const PHOTOS = ' I want to see photos. Large chains and department stores (H&M, Mango, Simons, Aritzia and others) do not let my app show theirs. So leave them out and choose from brands’ own shops where the address of a product has “/products/” in it (search with inurl:products), and take another shop only for a piece that you cannot find there.';
+  /* requests that wait in the closet for the person's own Muse (me.asks). The page and the server keep only what passes here: the newest 5, at most 3 days old */
+  function cleanAsks(list, now) {
+    now = now || Date.now(); const s = (v, n) => (typeof v === 'string' ? txt(v.replace(/[\u007f-\u009f]/g, ' '), n).trim() : ''), by = new Map();
+    (Array.isArray(list) ? list : []).filter((a) => a && typeof a.id === 'string' && /^r[a-z0-9]{6,20}$/.test(a.id) && typeof a.at === 'number' && a.at >= now - 3 * 864e5 && a.at <= now + 864e5).sort((a, b) => a.at - b.at).forEach((a) => { by.delete(a.id); by.set(a.id, { id: a.id, want: s(a.want, 400), sites: s(a.sites, 200), place: s(a.place, 60), budget: s(a.budget, 80), sizes: s(a.sizes, 80), at: a.at }); });
+    return [...by.values()].slice(-5);
+  }
+  root.GFShop = { PHOTOS, cleanAsks, okHost, link, picture, shops, fromShop, same, requests, read, visit, toVisit, ask, askLinked, askOne, nameOf, kindOf, colourOf, clean, leftSay, product, wants, named, KINDS, txt };
 })(globalThis);

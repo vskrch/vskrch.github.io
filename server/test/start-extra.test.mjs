@@ -69,6 +69,9 @@ test('a large body is refused and stores nothing', () => world(async ({ call, ur
   assert.equal((await call('/v1/start', { raw: 'x'.repeat(1000) })).status, 200);
 }));
 
+test('START_PER_IP: new copies of one IP in 24 hours; empty or not a number is 5', () => world(async ({ open }) => {
+  for (const [START_PER_IP, n] of [['2', 2], ['', 5], ['x', 5]]) { const some = await open({ START_PER_IP }), ip = `10.8.${START_PER_IP.length}.${START_PER_IP === 'x' ? 9 : n}`, got = []; for (let i = 0; i <= n; i++) got.push((await some('/v1/start', { method: 'POST', ip })).status); assert.deepEqual(got, [...Array(n).fill(200), 429], `“${START_PER_IP}”`); }
+}));
 test('the exchange of a code moves the end; a use refused with 429 does not', () => world(async ({ call, space, end, endOf, T0 }) => {
   const g = await space(), form = await allow(call, g), near = T0 + 5 * DAY; await end(g, near);
   assert.equal((await call('/oauth/token', { form })).status, 200); assert.equal(await endOf(g), T0 + IDLE);

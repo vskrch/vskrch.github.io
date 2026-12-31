@@ -98,17 +98,17 @@ async function signup(req, env, ledger) {
 
 // it ends IDLE after its last use. It holds at most PICS characters of pictures
 const IDLE = 30 * 864e5, PICS = 8e6;
-const perDay = (s) => { const n = Number(s); return s === '' || s == null || !Number.isFinite(n) || n < 0 ? 200 : Math.floor(n); }; // START_LIMIT
+const perDay = (s, or) => { const n = Number(s); return s === '' || s == null || !Number.isFinite(n) || n < 0 ? or : Math.floor(n); }; // START_LIMIT, START_PER_IP
 export const maxDb = (env) => { const n = Number(env.MAX_DB_MB); return (n > 0 ? n : 400) * 1e6; }; // bytes
 
 async function start(req, env, ledger) {
-  const most = perDay(env.START_LIMIT), on = env.GUESTS === true && env.ADMIN_TOKEN?.length >= 24 && most > 0;
+  const most = perDay(env.START_LIMIT, 200), on = env.GUESTS === true && env.ADMIN_TOKEN?.length >= 24 && most > 0;
   if (req.method === 'GET') return on ? { on: true, days: IDLE / 864e5 } : { on: false };
   if (req.method !== 'POST' || !on) throw new Fault(404, 'bad', 'Not found.');
   await take(req, 1000); // what is sent is not read
   if (await ledger.size() > maxDb(env)) throw new Fault(503, 'full', 'Wearabouts cannot take new connections at the moment. Your closet on this device is not affected.');
   const t = clock(env), code = newCode(), who = { id: guestId(), code: await sha(code), monthly: 0, until: t + IDLE, idle: IDLE };
-  if (!await ledger.join(who, [[await byIp(req, env.ADMIN_TOKEN, 'start'), 5], ['start:all', most]], t)) throw new Fault(429, 'rate_limited', 'Too many new connections. Try again tomorrow.');
+  if (!await ledger.join(who, [[await byIp(req, env.ADMIN_TOKEN, 'start'), perDay(env.START_PER_IP, 5)], ['start:all', most]], t)) throw new Fault(429, 'rate_limited', 'Too many new connections. Try again tomorrow.');
   await ledger.sweep(t).catch((e) => console.error('sweep', e?.code ?? ''));
   return { code };
 }
@@ -224,13 +224,15 @@ async function mine(req, env, ledger, path, me) {
   }
   if (path === '/v1/inbox') {
     if (req.method === 'GET') return { items: (await closet.inbox()).map((x) => ({ n: x.n, body: JSON.parse(x.body) })) };
-    if (req.method === 'POST') { const b = await body(req, 1000); if (!Number.isInteger(b.taken)) throw new Fault(400, 'bad', 'The request could not be read.'); await closet.taken(b.taken); return { ok: true }; }
+    if (req.method === 'POST') { const b = await body(req, 1000); if (!Number.isInteger(b.taken)) throw new Fault(400, 'bad', 'The request could not be read.'); await answered(closet, b.taken); await closet.taken(b.taken); return { ok: true }; }
   }
   if (path === '/v1/closet') {
     if (req.method === 'GET') { const d = await closet.read(); return { ...d, profile: d.profile && JSON.parse(d.profile) }; }
     if (req.method === 'DELETE') { await closet.empty(); return { ok: true }; }
     if (req.method === 'PUT') {
       const b = await body(req, 1.6e6); if (!Number.isInteger(b.rev) || !b.profile?.me || !Array.isArray(b.pics)) throw new Fault(400, 'bad', 'The profile could not be read.');
+      /* a page from before the waiting requests does not know them and leaves the list out: it stays. A newer page always sends a list, and “delete everything” sends no pieces */
+      if (Array.isArray(b.profile.me.pieces) && b.profile.me.asks === undefined) { const d = await closet.read(), had = globalThis.GFShop.cleanAsks(d.profile && JSON.parse(d.profile).me?.asks, clock(env)); if (d.rev === b.rev && had.length) b.profile.me.asks = had; }
       const s = JSON.stringify(b.profile); if (s.length > 1.5e6) throw new Fault(413, 'bad', 'The profile is too large.');
       const rev = await closet.write(b.rev, s, b.pics.map(String)); if (rev === false) throw new Fault(413, 'bad', 'The server has no room at the moment. Your closet stays on this device.'); if (rev == null) throw new Fault(409, 'conflict', 'Another device was quicker.'); return { rev };
     }
@@ -242,6 +244,15 @@ async function mine(req, env, ledger, path, me) {
     if (!await closet.setPic(m[1], b.sum, JSON.stringify({ url: v.url, w: +v.w, h: +v.h, card: !!v.card }), me.own ? { most: PICS, db: maxDb(env) } : null)) throw new Fault(413, 'bad', me.own ? 'The server copy has no room for this picture.' : 'The server keeps 400 pictures for one person.'); return { ok: true };
   }
   throw new Fault(404, 'bad', 'Not found.');
+}
+
+/* the app takes the inbox up to n: requests that are answered there leave the profile here too. The app may be closed before its next sync, and the AI would do them again */
+async function answered(closet, n) {
+  const ids = (await closet.inbox()).filter((x) => x.n <= n).map((x) => { try { const b = JSON.parse(x.body); return b.picks?.ask || b.closed?.id; } catch { return ''; } }).filter(Boolean); if (!ids.length) return;
+  for (let i = 0; i < 4; i++) {
+    const d = await closet.read(), p = d.profile && JSON.parse(d.profile), asks = p?.me?.asks; if (!Array.isArray(asks) || !asks.some((a) => ids.includes(a?.id))) return;
+    p.me.asks = asks.filter((a) => !ids.includes(a?.id)); if (await closet.write(d.rev, JSON.stringify(p), d.pics.map((x) => x.id)) != null) return; // null: another device was quicker
+  }
 }
 
 export async function handle(req, env) {

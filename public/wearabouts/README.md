@@ -81,6 +81,7 @@ Connect an AI, and it goes shopping for you, on any site you name.
 - The AI searches the web with your measurements, colours, style and closet in mind, and proposes products and outfits, also with things you own.
 - **On the figure** shows a product or an outfit on your 3D figure. **On my photo** makes a picture of you in it.
 - **Add to wish list** saves it with its picture, price, size and shop, so you can try it on later with your own clothes. **Buy** opens that product's own page in the shop. **I bought it** moves it into your closet. **No** means: never again.
+- **Let your Muse pick up requests.** Meta gives no way to start a task in Muse from outside, so it is the other way round. With Muse connected, press **Set it up in Muse** one time: Muse makes its own task that looks, for example every hour. Then **Ask Muse to shop** puts your request under **Waiting for Muse** instead of opening a tab, and the products appear by themselves. A request waits at most 3 days, five at most. Muse may ask you to allow it, and whether it can run such a task depends on Meta.
 - **Found something yourself?** Paste the product's link under **Picked for you**, and it is on your wish list. On an Android phone with the app installed, use **Share → Wearabouts** in the shop's app or page. The name and colour come from the link; with a connected AI, a server or the version on your computer, also the price and picture from the shop's page, if the shop allows it.
 - No shop, product or answer is built into the app. **A product is shown only when its link came out of the AI's own search**; everything else is dropped, and the app says how many. With Google Gemini, which names only the site, the AI has to open the page first.
 - With a Wearabouts [server](../../server/) or the [version on your computer](../../local/), the app also reads the shop's own page to check price, picture and stock. A shop that does not let programs read its pages is not read, and the card says where its facts come from.
@@ -144,6 +145,8 @@ You can then ask, for example: *"Look at my Wearabouts closet and the weather in
 | `get_forecast` | Get the real forecast for a city, up to 15 days ahead |
 | `save_outfit` | Suggest an outfit from your clothes. It appears in the app with **Undo** |
 | `pick_for_me` | Put products that it found in shops, with picture and link, under **Picked for you**, or on the wish list when you ask for that |
+| `get_requests` | See the shopping requests that wait in your app: what you want, shops, country, budget and sizes |
+| `close_request` | Close a waiting request when it found nothing, with one line that says why |
 | `add_clothes` | Add clothes, for example from an order e-mail. Also with **Undo** |
 
 It cannot delete anything, and it cannot spend your AI limit.

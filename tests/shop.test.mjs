@@ -69,3 +69,12 @@ test('product facts are found in tags of any order and case', () => {
   const m = G.product("<META content='https://a.com/i.jpg' property='og:image'><meta name=\"og:title\" content=\"Coat &amp; scarf\"><meta property=\"og:type\" content=\"product\"><SCRIPT id=x type='application/ld+json'>{broken</SCRIPT>", 'https://a.com/x');
   assert.equal(m.img, 'https://a.com/i.jpg'); assert.equal(m.name, 'Coat & scarf'); assert.equal(m.is, true);
 });
+test('requests that wait: only well formed and fresh ones, the newest 5, texts cut, never a throw', () => {
+  const now = Date.UTC(2026, 11, 30), a = (i, o) => ({ id: 'rabcdef' + i, want: 'w' + i, sites: '', place: '', budget: '', sizes: '', at: now - 1000 + i, ...o });
+  for (const junk of [null, undefined, 'x', 5, {}, [null, 'x', 5, [], { id: {} }, { id: 'rabcdef1', at: 'soon' }]]) assert.deepEqual(G.cleanAsks(junk, now), []);
+  assert.deepEqual(G.cleanAsks([a(1, { id: 'qabcdef1' }), a(2, { id: 'rab' }), a(3, { at: now - 3 * 864e5 - 1 }), a(4, { at: now + 864e5 + 1 }), a(5)], now), [a(5)]);
+  assert.deepEqual(G.cleanAsks([7, 6, 5, 4, 3, 2, 1].map((i) => a(i)).concat(a(7)), now).map((x) => x.want), ['w3', 'w4', 'w5', 'w6', 'w7']);
+  const x = G.cleanAsks([a(1, { want: '<b>\u0001\u007f' + 'y '.repeat(400), sites: 's'.repeat(900), place: { toString: 1 }, budget: ['b'], sizes: 'z'.repeat(99), extra: 1 })], now)[0];
+  assert.doesNotMatch(x.want, /[<>\u0000-\u001f\u007f]/); assert.ok(x.want.length <= 400); assert.equal(x.sites.length, 200); assert.equal(x.place, ''); assert.equal(x.budget, ''); assert.equal(x.sizes.length, 80); assert.equal('extra' in x, false);
+  assert.deepEqual(G.cleanAsks([x], now), [x], 'the same after a second time, so that a sync sees no change');
+});

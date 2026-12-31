@@ -123,3 +123,13 @@ test('a code that the page made itself stays marked as its own; a code from else
   assert.equal(record(mine, { url: HOME, code: 'a', sync: false }).own, true);
   for (const next of [{ url: HOME, code: 'b' }, { url: 'https://other.example', code: 'a' }, { url: HOME, code: 'b', own: false }]) assert.equal('own' in record(mine, next), false, next.url + next.code);
 });
+test('the words that set up the task of Muse', () => {
+  const p = C.checkPrompt(); assert.ok(p.length < 900, String(p.length));
+  for (const w of ['recurring task', 'every hour', 'once now', 'Wearabouts', 'get_requests', 'pick_for_me', 'request_id', 'close_request', 'write nothing', 'without asking', 'Do not buy']) assert.ok(p.includes(w), w);
+  assert.equal(new URL(C.askUrl('muse', p)).searchParams.get('prompt'), p);
+});
+test('waiting requests of two devices: one removed stays removed, one added is kept', async () => {
+  await import('../public/wearabouts/js/merge.js');
+  const a = { id: 'raaaaaa', want: 'a', at: 1 }, b = { id: 'rbbbbbb', want: 'b', at: 2 }, c = { id: 'rcccccc', want: 'c', at: 3 };
+  assert.deepEqual(globalThis.GFMerge({ asks: [a, b] }, { asks: [b] }, { asks: [a, b, c] }).me.asks, [b, c]);
+});

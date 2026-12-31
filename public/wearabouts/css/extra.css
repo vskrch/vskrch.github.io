@@ -138,6 +138,7 @@
 .pkmore summary { min-height: 44px; display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; }
 .pkmore summary::before { content: '+'; width: 12px; }
 .pkmore[open] summary::before { content: '\2212'; }
+.pkasks span { min-width: 0; overflow-wrap: anywhere; }
 .pksteps { margin: 0 0 14px; padding-left: 22px; }
 .pksteps li { margin: 0 0 8px; font-weight: 600; }
 .pkalt { display: flex; flex-wrap: wrap; gap: 0 18px; margin: 4px 0 0; }

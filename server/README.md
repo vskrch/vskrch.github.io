@@ -31,9 +31,10 @@ Someone who brings their own AI needs no invitation: they give the AI app the ad
 | --- | --- |
 | `SHOP_VISITS` | Shop pages and pictures read for visitors with no account, in any 24 hours, for all together. Empty or not a number of 0 or more: 5000. **0 turns it off.** |
 | `START_LIMIT` | New copies in any 24 hours for the whole server. Empty or not a number of 0 or more: 200. **0 turns it off.** |
+| `START_PER_IP` | New copies in any 24 hours for one IP address (a home or an office shares one). Empty or not a number of 0 or more: 5. To turn new copies off, set `START_LIMIT` to 0, not this. |
 | `MAX_DB_MB` | Above this size of the database (1 MB = 1,000,000 bytes; default 400) no new copy is made, and an own copy takes no picture that is longer than the one it replaces. 50 MB above it, guests can also add nothing else. Keep it at least 60 MB below the storage of your database plan. Deleted rows do not always make the database smaller at once: run `VACUUM FULL` on it when it stays full. |
 
-**Limits.** In any 24 hours 5 new copies for one IP address and `START_LIMIT` for the server. Each holds at most 8,000,000 characters of pictures (the profile is limited as for everybody) and reads at most 40 shop pages a minute.
+**Limits.** In any 24 hours `START_PER_IP` new copies for one IP address and `START_LIMIT` for the server. Each holds at most 8,000,000 characters of pictures (the profile is limited as for everybody) and reads at most 40 shop pages a minute.
 
 **How it ends.** Each accepted use (its code, a connector key, a connected AI app) moves the end to 30 days from then; it is written at most about once a day. After 30 days without use everything of it is refused at once, and the rows are removed by the next sweep (a new copy or sign-up, or the daily cron). The person can remove it at once with **Delete the server copy** or **Delete everything** (`DELETE /v1/me`). You see them as `own`, with their end, in `GET /admin/people`, can remove one, and can read what they hold.
 
