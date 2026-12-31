@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "test": "node --test --test-timeout=90000 test/server.test.mjs test/postgres.test.mjs test/oauth.test.mjs test/limits.test.mjs test/signup.test.mjs test/signup-extra.test.mjs test/start.test.mjs test/start-extra.test.mjs test/requests.test.mjs",
+    "test": "node --test --test-timeout=90000 test/server.test.mjs test/postgres.test.mjs test/oauth.test.mjs test/limits.test.mjs test/signup.test.mjs test/signup-extra.test.mjs test/start.test.mjs test/start-extra.test.mjs test/requests.test.mjs test/find.test.mjs",
     "people": "node admin.mjs"
   },
   "devDependencies": {

@@ -80,7 +80,7 @@
   async function call(path, o) {
     o = o || {}; const c = o.creds || load(); if (!c) throw Object.assign(new Error('Not signed in to a server.'), { code: 'not_granted' });
     let r;
-    try { r = await fetch(c.url.replace(/\/+$/, '') + path, { method: o.method || (o.body ? 'POST' : 'GET'), signal: o.signal, headers: Object.assign(c.code ? { authorization: 'Bearer ' + c.code } : {}, o.body ? { 'content-type': 'application/json' } : {}), body: o.body ? JSON.stringify(o.body) : undefined, credentials: 'omit', referrerPolicy: 'no-referrer' }); }
+    try { r = await fetch(c.url.replace(/\/+$/, '') + path, { method: o.method || (o.body ? 'POST' : 'GET'), signal: o.signal, headers: Object.assign({}, o.headers, c.code ? { authorization: 'Bearer ' + c.code } : {}, o.body ? { 'content-type': 'application/json' } : {}), body: o.body ? JSON.stringify(o.body) : undefined, credentials: 'omit', referrerPolicy: 'no-referrer' }); }
     catch (e) { throw Object.assign(new Error('No answer from ' + new URL(c.url).host + '. Check the connection and the address.'), { code: o.signal && o.signal.aborted ? 'cancelled' : 'offline' }); }
     let d = null; try { d = await r.json(); } catch (e) {}
     if (r.ok && d) { if (d.until) seen = { url: c.url, code: c.code, until: +d.until }; return d; }
@@ -180,6 +180,17 @@
   window.addEventListener('gf-saved', () => later(4000));
   window.addEventListener('online', () => later(1000));
   document.addEventListener('visibilitychange', () => { if (!document.hidden) later(800); });
+
+  /* The private link of the owner, <site>/#shop=<code>, turns “Shop for me” on in this browser (js/picks.js). The code stays in this browser only: not in the profile, not in a backup */
+  const SHOP = 'wearabouts-shopcode'; let opened = false, ready = false;
+  const shopCode = () => { try { return localStorage.getItem(SHOP) || ''; } catch (e) { return ''; } };
+  function takeShop() {
+    const m = /^#shop=([\w-]{24,100})$/.exec(location.hash); if (!m) return; history.replaceState(null, '', location.pathname + location.search);
+    try { localStorage.setItem(SHOP, m[1]); opened = true; } catch (e) { return; } if (ready) tell();
+  }
+  function tell() { if (opened && window.GoFigureApp) { opened = false; window.GoFigureApp.slip('Shop for me is on in this browser.'); } }
+  window.GFServer.shopCode = shopCode; takeShop(); window.addEventListener('hashchange', takeShop);
+  window.addEventListener('gf-ready', () => { ready = true; tell(); });
 
   /* An invitation link: …/wearabouts/#join=<address>~<code>. The part after # is never sent to a server. It is used only after a yes. */
   window.addEventListener('gf-ready', () => {

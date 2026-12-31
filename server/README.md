@@ -34,6 +34,29 @@ Someone who brings their own AI needs no invitation: they give the AI app the ad
 | `START_PER_IP` | New copies in any 24 hours for one IP address (a home or an office shares one). Empty or not a number of 0 or more: 5. To turn new copies off, set `START_LIMIT` to 0, not this. |
 | `MAX_DB_MB` | Above this size of the database (1 MB = 1,000,000 bytes; default 400) no new copy is made, and an own copy takes no picture that is longer than the one it replaces. 50 MB above it, guests can also add nothing else. Keep it at least 60 MB below the storage of your database plan. Deleted rows do not always make the database smaller at once: run `VACUUM FULL` on it when it stays full. |
 
+### The website shops by itself
+
+A private test for you, the owner: with `NIM_API_KEY` and `FIND_CODE` set, **Shop for me** searches inside Wearabouts, in the browsers where you turned it on. Visitors do not see it. The server asks a model at [NVIDIA NIM](https://build.nvidia.com) for the searches, runs them in Shopify's product search (no key; shops that are not in it, such as large chains, are not found) and asks the model to choose. It needs what the own copies need (Postgres and an `ADMIN_TOKEN`), and works only from the website of the server itself. NVIDIA may keep what it gets and allows no personal data, so no name, measurements, photo, notes or colour of skin, hair or eyes is sent.
+
+**NVIDIA's trial terms allow the free key for internal testing and evaluation only, not production. `FIND_CODE` is what keeps this inside those terms: only you can use it. Do not give the link to others. A feature for visitors needs an NVIDIA subscription.**
+
+To turn it on in your browser:
+
+1. Make a code with `openssl rand -hex 24`, and set it as `FIND_CODE` on the server.
+2. Open `https://<your site>/#shop=<code>` one time in each browser where you want it. The page keeps the code in that browser only and takes it out of the address bar. **Delete everything** removes it there. A new `FIND_CODE` turns all old links off.
+
+| Setting | What it is |
+| --- | --- |
+| `NIM_API_KEY` | Your key at NVIDIA. Keep it secret. Empty: off, and people use their own AI. |
+| `FIND_CODE` | Your own code, at least 24 characters (see above). Empty or shorter: off. |
+| `FIND_MODEL` | Optional. Models, separated by commas, best first: the ladder below. Empty: `nvidia/nemotron-3-ultra-550b-a55b,nvidia/nemotron-3.5-super-vl-120b-a12b,z-ai/glm-5.3-flash,qwen/qwen4-35b-a3b,moonshotai/kimi-k3.1-pro,nvidia/nemotron-3.5-lightning-30b-a3b`. |
+| `FIND_LIMIT` | Searches in any 24 hours for all together. Empty or not a number of 0 or more: 30. **0 turns it off.** |
+| `FIND_PER_IP` | Searches in any 24 hours for one IP address. Empty or not a number of 0 or more: 30. |
+
+`MONTH_LIMIT` does not count these searches.
+
+**The ladder of models.** The first model is asked. When it has not answered after 10 s (45 s for the second question, the choice), the next one starts beside it; when one fails, the next starts at once. The first usable answer wins and the others are stopped. When all have failed, those that were busy, broken or unreadable are asked once more. A refused key stops it all. A model that failed or was overtaken goes to the end of the ladder for 10 minutes (kept in memory, for each instance of the server). The searches have 60 s, the choice 105 s, all together 170 s. When no model makes the choice, the first products of each search are shown, and the page says so.
+
 **Limits.** In any 24 hours `START_PER_IP` new copies for one IP address and `START_LIMIT` for the server. Each holds at most 8,000,000 characters of pictures (the profile is limited as for everybody) and reads at most 40 shop pages a minute.
 
 **How it ends.** Each accepted use (its code, a connector key, a connected AI app) moves the end to 30 days from then; it is written at most about once a day. After 30 days without use everything of it is refused at once, and the rows are removed by the next sweep (a new copy or sign-up, or the daily cron). The person can remove it at once with **Delete the server copy** or **Delete everything** (`DELETE /v1/me`). You see them as `own`, with their end, in `GET /admin/people`, can remove one, and can read what they hold.

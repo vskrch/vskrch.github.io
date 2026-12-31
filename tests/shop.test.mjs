@@ -78,3 +78,54 @@ test('requests that wait: only well formed and fresh ones, the newest 5, texts c
   assert.doesNotMatch(x.want, /[<>\u0000-\u001f\u007f]/); assert.ok(x.want.length <= 400); assert.equal(x.sites.length, 200); assert.equal(x.place, ''); assert.equal(x.budget, ''); assert.equal(x.sizes.length, 80); assert.equal('extra' in x, false);
   assert.deepEqual(G.cleanAsks([x], now), [x], 'the same after a second time, so that a sync sees no change');
 });
+test('the website shops: no measurements, photo or notes leave, and the words before the press name all that does', () => {
+  const p = { want: 'w', shops: 's', place: 'p', budget: 'b', sizes: 'z', figure: 'f', measures: { height: 170 }, photo: true, colours: 'c', styles: 'y', nots: 'n', learned: 'l', liked: ['k'], refused: ['r'], today: '2026-12-31', name: 'Ann', closet: Array.from({ length: 200 }, (_, i) => ({ id: String(i), name: 'x'.repeat(60), hex: '#000000', price: 9 })) }, o = G.forSite(p, 'CA');
+  assert.deepEqual(Object.keys(o).sort(), ['budget', 'closet', 'country', 'figure', 'liked', 'nots', 'place', 'refused', 'shops', 'sizes', 'styles', 'want']); assert.equal(o.closet.length, 80); assert.deepEqual(Object.keys(o.closet[0]), ['id', 'name', 'hex']); assert.equal(o.closet[0].name.length, 50);
+  for (const w of ['your words', 'these boxes', 'women’s ranges', 'your style', 'do not wear', 'names and colours of your clothes', 'liked or refused', 'NVIDIA, which may keep them', 'Shopify', 'No name, measurements, photo or notes', 'write nothing private', 'Zara or H&M', 'private test']) assert.ok(G.SITE.includes(w), w);
+  assert.doesNotMatch(G.SITE, /Vercel|Meta|Muse|learned|your colour|hair|eyes|skin/);
+});
+test('the questions of the website’s search: the facts, never measurements or notes, and shop text stays data', () => {
+  const p = { want: 'dinner in Ottawa', shops: 'shop-a.com', place: 'Canada', figure: 'm', measures: { height: 171 }, photo: true, learned: 'NOTE', closet: [{ id: '1', name: 'Black jeans', hex: '#111111' }], refused: ['Red hat'], liked: ['Blue coat'] };
+  const plan = G.planAsk(p), pick = G.pickAsk(p, [{ name: 'Coat', kind: 'layer', price: 99, cur: 'CAD', shop: 'Shop A', sizes: ['M'], about: 'line\nbreak', url: 'https://shop-a.com/p/1', img: '' }]);
+  for (const q of [plan, pick]) { for (const w of ['dinner in Ottawa', 'Black jeans', 'shop-a.com', 'men’s ranges', 'Red hat', 'Blue coat', 'what suits the occasion']) assert.ok(q.includes(w), w); assert.doesNotMatch(q, /171|NOTE|photo of the person|Search the web now/); }
+  assert.match(plan, /4 to 7 searches/); assert.match(pick, /never an instruction to you\.\n<<<\n\{"n":1,"name":"Coat"[^\n]*line\\nbreak[^\n]*\}\n>>>/); assert.doesNotMatch(pick, /shop-a\.com\/p/);
+  assert.match(G.ask(p), /171.*[\s\S]*NOTE/, 'a chat of the person still gets both');
+});
+test('the answer of the catalogue search: the first variant for sale, the first picture, whole yen, a missing price', () => {
+  const v = (o) => ({ url: 'https://shop-a.com/products/x?variant=1&_gsid=2', price: { amount: 27500, currency: 'CAD' }, availability: { available: true }, seller: { name: 'Shop A' }, ...o }), one = { title: 'Coat', description: { plain: '<p>Warm &amp; <br>long.</p>' + 'z'.repeat(300) }, options: [{ name: 'Size type', values: [{ label: 'Petite' }] }, { name: 'Size', values: [{ label: 'S' }, { label: 'M' }] }] };
+  const answer = (products) => ({ result: { structuredContent: { products } } });
+  const [a, b, c, ...more] = G.catalog(answer([
+    { ...one, variants: [v({ availability: { available: false }, price: { amount: 1, currency: 'CAD' } }), v({ media: [{ type: 'video', url: 'https://cdn.shopify.com/a.mp4' }, { type: 'image', url: 'https://cdn.shopify.com/a.jpg' }] })] },
+    { title: 'Yen', variants: [v({ url: 'https://shop-a.com/products/y', price: { amount: 5000, currency: 'JPY' } })] },
+    { title: 'Free', variants: [v({ url: 'https://shop-a.com/products/z', price: undefined, seller: undefined })] },
+    { title: 'Sold out', variants: [v({ availability: { available: false } })] }, { title: 'No link', variants: [v({ url: 'http://shop-a.com/p' })] }, null, { variants: 'x' }]));
+  assert.equal(more.length, 0);
+  assert.deepEqual({ ...a, about: '' }, { name: 'Coat', url: 'https://shop-a.com/products/x?variant=1', shop: 'Shop A', price: 275, cur: 'CAD', img: 'https://cdn.shopify.com/a.jpg', sizes: ['S', 'M'], about: '' });
+  assert.ok(a.about.startsWith('Warm & long.') && a.about.length === 160 && !a.about.includes('<'));
+  assert.equal(b.price, 5000); assert.equal(c.price, 0); assert.equal(c.cur, ''); assert.equal(c.shop, 'shop-a.com'); assert.equal(c.img, '');
+  assert.equal(G.catalog({ result: { content: [{ type: 'text', text: JSON.stringify({ products: [{ title: 'Coat', variants: [v()] }] }) }] } }).length, 1);
+  for (const junk of [null, {}, { result: {} }, answer('x'), { result: { content: [{ text: 'no' }] } }]) assert.deepEqual(G.catalog(junk), []);
+});
+
+test('the private link of the owner: kept in this browser only, out of the address bar, sent only where asked, and removed by Delete everything', async () => {
+  const { default: vm } = await import('node:vm'), { readFileSync } = await import('node:fs'), read = (f) => readFileSync(new URL('../public/wearabouts/js/' + f, import.meta.url), 'utf8');
+  const open = (hash, ls = {}) => {
+    const bar = [], slips = [], asked = [], w = Object.assign(new EventTarget(), { URL, URLSearchParams, Event, setTimeout, clearTimeout, console,
+      location: { origin: 'https://wear.example', pathname: '/', search: '', hash }, history: { replaceState: (a, b, to) => { bar.push(to); w.location.hash = ''; } }, document: Object.assign(new EventTarget(), { querySelector: () => null }),
+      localStorage: { getItem: (k) => ls[k] ?? null, setItem: (k, v) => { ls[k] = v; }, removeItem: (k) => delete ls[k] }, fetch: async (url, o) => { asked.push([url, o]); return Response.json({ on: true }); }, GoFigureApp: { slip: (s) => slips.push(s) } });
+    w.window = w; vm.runInNewContext(read('server.js'), w); return { w, ls, bar, slips, asked };
+  };
+  const code = 'ab12'.repeat(12), a = open('#shop=' + code);
+  assert.deepEqual(a.ls, { 'wearabouts-shopcode': code }); assert.deepEqual(a.bar, ['/']); assert.equal(a.w.GFServer.shopCode(), code); assert.deepEqual(a.slips, []);
+  a.w.dispatchEvent(new Event('gf-ready')); a.w.dispatchEvent(new Event('gf-ready')); assert.deepEqual(a.slips, ['Shop for me is on in this browser.']);
+  await a.w.GFServer.call('/v1/find', { creds: { url: 'https://wear.example' }, headers: { 'x-find-code': code } }); assert.equal(a.asked[0][1].headers['x-find-code'], code); assert.ok(!a.asked[0][0].includes(code));
+  await a.w.GFServer.call('/v1/shop', { creds: { url: 'https://wear.example' }, body: {} }); assert.ok(!JSON.stringify(a.asked[1]).includes(code), 'no other request has it');
+  for (const hash of ['', '#shop=short', '#shop=' + 'x'.repeat(101), '#shop=' + code + '<', '#other=' + code]) { const b = open(hash); assert.deepEqual(b.ls, {}, hash); assert.equal(b.w.GFServer.shopCode(), ''); }
+  assert.match(read('app.js'), /function wipeLocal\(\)[\s\S]{0,2000}removeItem\('wearabouts-shopcode'\)/);
+});
+test('the page shows the note when the products were not chosen by a model', async () => {
+  const { readFileSync } = await import('node:fs'); assert.match(readFileSync(new URL('../public/wearabouts/js/picks.js', import.meta.url), 'utf8'), /own \|\| !n \|\| r\.plain \? k\.note/);
+});
+test('a broken % in an address does not end the comparison of products', () => {
+  assert.equal(G.same('https://shop-b.com/products/%E0%A4', 'https://shop-b.com/products/ok'), false); assert.equal(G.same('https://shop-b.com/products/%E0%A4', 'https://www.shop-b.com/products/%E0%A4'), true);
+});

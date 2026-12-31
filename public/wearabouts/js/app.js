@@ -2927,7 +2927,7 @@
     if (window.GoFigureAI) { window.GoFigureAI.forget(); try { delete window.claude; } catch (e) {} cap.sample = null; cap.none = true; const ab = $('aibtn'); if (ab) { ab.textContent = 'Connect AI'; ab.setAttribute('aria-label', 'Connect AI: ChatGPT, Gemini, Muse and others'); } }
     askLeave(); state.asklog = []; state.askFail = '';
     [LS, LS_OLD, LS_CUT, LS_TODAY, LS_LATER, LS_ASKED, LS_DEMO, LS_SENT, LS_SWIPE].forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
-    if (window.GoFigureFace) window.GoFigureFace.forget(); Object.keys(cuts).forEach(k => delete cuts[k]); window.GFStore.clear(); try { sessionStorage.removeItem('styler-booth-img'); } catch (e) {} window.GFWear.reset(); window.GFAgents.forget(); try { localStorage.removeItem('wearabouts-backup-at'); } catch (e) {} sentLog = []; dirty = false; clearTimeout(saveTimer); wiped = true;
+    if (window.GoFigureFace) window.GoFigureFace.forget(); Object.keys(cuts).forEach(k => delete cuts[k]); window.GFStore.clear(); try { sessionStorage.removeItem('styler-booth-img'); } catch (e) {} window.GFWear.reset(); window.GFAgents.forget(); try { localStorage.removeItem('wearabouts-backup-at'); localStorage.removeItem('wearabouts-shopcode'); } catch (e) {} sentLog = []; dirty = false; clearTimeout(saveTimer); wiped = true;
     ['look', 'clooks', 'style', 'sel', 'cloth', 'logSel', 'deck', 'dial', 'partner', 'today', 'later', 'wearOf', 'wearX'].forEach(k => { if (state[k] && typeof state[k] === 'object') delete state[k].me; });
     state.yest = null; state.dayDone = false; state.cityAsk = null; state.draft = null; state.photo = null; state.body = state.hw = null; state.lookwant = ''; state.askmsg = '';
     applySaved({ v: 3, units: state.units, me: {} }); wiped = true;

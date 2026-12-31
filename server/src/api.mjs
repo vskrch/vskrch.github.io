@@ -16,17 +16,17 @@ const usd = (s, name) => { const n = Number(s); if (s === '' || s == null || !Nu
 
 // ---------- the AI services ----------
 
-const HOST = { openai: 'https://api.openai.com/v1', anthropic: 'https://api.anthropic.com/v1', gemini: 'https://generativelanguage.googleapis.com/v1beta', muse: 'https://api.meta.ai/v1' };
+const HOST = { openai: 'https://api.openai.com/v1', anthropic: 'https://api.anthropic.com/v1', gemini: 'https://generativelanguage.googleapis.com/v1beta', muse: 'https://api.meta.ai/v1', nim: 'https://integrate.api.nvidia.com/v1' };
 async function ask(env, provider, key, path, body) {
   if (!HOST[provider] || !key) throw new Fault(503, 'not_set_up', 'The server is not set up yet: the AI service or its key is missing.');
   const auth = provider === 'anthropic' ? { 'x-api-key': key, 'anthropic-version': '2023-06-01' } : provider === 'gemini' ? { 'x-goog-api-key': key } : { authorization: `Bearer ${key}` };
   let r; try { r = await fetch((env.TEST_HOST || HOST[provider]) + path, // only the tests set TEST_HOST
     { method: 'POST', headers: { 'content-type': 'application/json', ...auth }, body: JSON.stringify(body), signal: env.UNTIL ?? AbortSignal.timeout(280000) }); } catch { throw Object.assign(new Fault(504, 'failed', 'The AI did not answer in time.'), { unsure: true }); }
   const d = await r.json().catch(() => null); if (r.ok && d) return d;
-  const e = (Array.isArray(d) ? d[0] : d)?.error; console.error(provider, r.status, e?.message ?? '');
+  const e = (Array.isArray(d) ? d[0] : d)?.error; console.error(provider, r.status, provider === 'nim' ? '' : e?.message ?? ''); // NVIDIA's message can repeat the question
   // the reason of a refused picture helps the person; a refused key concerns only the owner
-  if (r.status === 400) throw new Fault(422, 'refused', String(e?.message ?? 'The AI refused this request.').slice(0, 300));
-  throw r.status === 429 ? new Fault(503, 'rate_limited', 'The AI is busy. Try again in a minute.') : new Fault(502, 'failed', 'The AI service refused the request of this server.');
+  if (r.status === 400) throw Object.assign(new Fault(422, 'refused', String(e?.message ?? 'The AI refused this request.').slice(0, 300)), { from: 400 });
+  throw Object.assign(r.status === 429 ? new Fault(503, 'rate_limited', 'The AI is busy. Try again in a minute.') : new Fault(502, 'failed', 'The AI service refused the request of this server.'), { from: r.status }); // from: find() tries its next model for some
 }
 async function complete(env, text, pics) {
   const p = env.AI_PROVIDER, m = env.AI_MODEL; let r, out, tin, tout;
@@ -124,6 +124,120 @@ async function visitor(req, env, ledger) {
   const no = await ledger.visit(await byIp(req, env.ADMIN_TOKEN, 'visit'), { minute: 40, ip: 400, all }, clock(env));
   if (no === 'minute') throw new Fault(429, 'rate_limited', 'Too many requests. Wait a minute.'); if (no) throw new Fault(429, 'limit', 'Enough shop pages were read for today. Try again tomorrow.');
   return shopPage(req, env, 2e6); // a smaller picture than for a person with an account
+}
+
+/* The website shops by itself, for its owner only (a private test: FIND_CODE, which their browser sends), with no account: a model at NVIDIA (the owner's NIM_API_KEY) writes searches, Shopify's product search runs them, and the model chooses.
+   NVIDIA's free key is for testing, not for visitors. Few are allowed: FIND_PER_IP and FIND_LIMIT in 24 hours. The questions are made here from the boxes, so that nobody can ask the model anything else. NVIDIA may keep what it gets: no notes, measurements, photo or colouring of the person go there */
+const MODELS = 'nvidia/nemotron-3-ultra-550b-a55b,nvidia/nemotron-3.5-super-vl-120b-a12b,z-ai/glm-5.3-flash,qwen/qwen4-35b-a3b,moonshotai/kimi-k3.1-pro,nvidia/nemotron-3.5-lightning-30b-a3b', CATALOG = 'https://catalog.shopify.com/api/ucp/mcp', AGENT = 'https://shopify.dev/ucp/agent-profiles/examples/2026-08-25/valid-with-capabilities.json';
+const MONEY = { CA: 'CAD', US: 'USD', GB: 'GBP', AU: 'AUD', IN: 'INR', ...Object.fromEntries('AT BE CY DE EE ES FI FR GR HR IE IT LT LU LV MT NL PT SI SK'.split(' ').map((c) => [c, 'EUR'])) };
+
+// The ladder of models, best first. A model that failed or was overtaken goes to the end for BENCH: kept in this instance only, apart for each store
+const BENCH = 6e5, benched = new WeakMap();
+function ladder(env, models, t) {
+  if (!benched.has(env.LEDGER)) benched.set(env.LEDGER, new Map());
+  const out = benched.get(env.LEDGER), late = (m) => out.get(m) > t;
+  return { models: [...models.filter((m) => !late(m)), ...models.filter(late)], down: (m) => out.set(m, t + BENCH), up: (m) => out.delete(m) };
+}
+
+// one model, one question -> its JSON, when that is what good() takes
+async function one(env, model, text, signal, good) {
+  const r = await ask(Object.assign(Object.create(env), { UNTIL: signal }), 'nim', env.NIM_API_KEY, '/chat/completions', { model, messages: [{ role: 'user', content: text }], max_tokens: 8000, temperature: 0.3 });
+  const out = String(r.choices?.[0]?.message?.content ?? '').replace(/^[\s\S]*<\/think>/, ''); let d; try { d = JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1)); } catch { /* below */ }
+  if (!good(d)) throw Object.assign(new Fault(502, 'failed', 'The AI could not do this search.'), { from: 200 });
+  return d;
+}
+
+/* one question on the ladder -> { model, d }. The first model starts; after step ms without an answer the next one starts beside it, and after a fault at once. The first good answer wins and ends the others.
+   When all have failed, those with a fault that may pass are asked one more time, after again ms. All of it ends after most ms, or with until. A refused key ends it at once */
+function nim(env, text, good, { list, until, step, most, again }) {
+  return new Promise((ok, no) => {
+    const running = new Map(); let queue = [...list.models], passing = [], second = false, over = false, timer = null, limit = null, count = 0, last = null;
+    const slow = () => Object.assign(new Fault(504, 'failed', 'The AI did not answer in time.'), { unsure: true });
+    const drop = (model, why, at) => { list.down(model); console.log('find', 'step', model, why, Date.now() - at); };
+    const end = () => { over = true; clearTimeout(timer); clearTimeout(limit); until.removeEventListener('abort', stop); for (const r of running.values()) r.abort.abort(); running.clear(); };
+    const stop = () => { const fault = running.size || !last ? slow() : last; for (const [model, r] of running) drop(model, 'timeout', r.at); end(); no(fault); }; // still waiting for one: too slow
+    const next = () => {
+      clearTimeout(timer); const model = queue.shift();
+      if (!model) {
+        if (running.size) return;
+        if (second || !passing.length) { end(); return no(last ?? slow()); }
+        second = true; queue = passing; passing = []; timer = setTimeout(next, again); return;
+      }
+      const me = { abort: new AbortController(), at: Date.now(), n: count++ }; running.set(model, me); timer = setTimeout(next, step);
+      one(env, model, text, me.abort.signal, good).then((d) => {
+        if (over) return; running.delete(model); for (const [m, r] of running) if (r.n < me.n) drop(m, 'overtaken', r.at); list.up(model); end(); ok({ model, d });
+      }, (e) => {
+        if (over) return; running.delete(model); const why = e.from >= 300 ? e.from : e.unsure ? 'network' : 'unreadable'; drop(model, why, me.at); last = Object.assign(e, { model });
+        if (why === 401 || why === 403) { end(); return no(e); }
+        if (why === 'network' || why === 'unreadable' || why === 429 || why >= 500) passing.push(model);
+        next();
+      });
+    };
+    if (until.aborted) return no(slow());
+    until.addEventListener('abort', stop); limit = setTimeout(stop, most); next();
+  });
+}
+
+// without an answer of any model the products are still shown: the first 2 of each search in turn, 9 at most -> the choice as a model gives it
+function firstOf(found) {
+  const by = new Map(), items = []; found.forEach((x, i) => by.set(x.search, [...(by.get(x.search) ?? []), i + 1]));
+  for (const place of [0, 1]) for (const ns of by.values()) if (ns[place] && items.length < 9) items.push({ n: ns[place] });
+  return { items, note: 'The AI did not answer, so these are the first results of the shops, not chosen for you.' };
+}
+
+// one search of the catalogue: only the search words, the country, its money, a price limit and shop domains go there
+async function look(env, x, country, domains, until) {
+  const cur = MONEY[country], G = globalThis.GFShop;
+  const catalog = { query: x.q, view: 'compact', ...(country ? { context: { address_country: country, ...(cur ? { currency: cur } : {}) } } : {}), filters: { available: true, condition: ['new'], ...(country ? { ships_to: { country } } : {}), ...(x.max && cur ? { price: { max: Math.round(x.max * 10 ** G.digits(cur)) } } : {}), ...(domains.length ? { shops: domains } : {}) }, pagination: { limit: 8 } };
+  const r = await fetch(env.TEST_CATALOG || CATALOG, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, signal: AbortSignal.any([until, AbortSignal.timeout(10000)]), body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'search_catalog', arguments: { meta: { 'ucp-agent': { profile: AGENT } }, catalog } } }) });
+  const d = await r.json(); if (!r.ok || !d?.result || d.result.isError) throw new Error('search');
+  return G.catalog(d).slice(0, 8).map((p) => ({ ...p, kind: x.kind }));
+}
+
+async function find(req, env, ledger, here) {
+  const G = globalThis.GFShop, all = perDay(env.FIND_LIMIT, 30), code = String(env.FIND_CODE ?? ''), on = !!(env.NIM_API_KEY && all && code.length >= 24 && env.GUESTS === true && env.ADMIN_TOKEN?.length >= 24);
+  const mine = on && await sha(req.headers.get('x-find-code') ?? '') === await sha(code); // the hashes, so that the time of the answer says nothing of the code
+  if (req.method === 'GET') return { on: mine }; if (req.method !== 'POST' || !mine) throw new Fault(404, 'bad', 'Not found.');
+  if (!here) throw new Fault(403, 'bad', 'This page may not use this server.');
+  const b = await body(req, 40000), s = (v, n) => (typeof v === 'string' ? v.replace(/[<>\u0000-\u001f\u007f-\u009f]/g, ' ').trim().slice(0, n) : ''), list = (v, n, f) => (Array.isArray(v) ? v.slice(0, n).map(f).filter(Boolean) : []), t = clock(env);
+  const w = G.shops(s(b.shops, 200)), named = w.names.concat(w.domains), land = s(b.country, 3), country = /^[A-Z]{2}$/.test(land) ? land : '';
+  const p = { want: s(b.want, 400), shops: s(b.shops, 200), place: s(b.place, 60), budget: s(b.budget, 80), sizes: s(b.sizes, 80), figure: b.figure === 'm' ? 'm' : 'f', styles: s(b.styles, 200), nots: s(b.nots, 300), today: new Date(t).toISOString().slice(0, 10),
+    closet: list(b.closet, 80, (x) => x && s(x.name, 50) && { id: s(x.id, 12), name: s(x.name, 50), hex: /^#[0-9a-f]{6}$/i.test(x.hex) ? x.hex : '' }), liked: list(b.liked, 12, (x) => s(x, 60)), refused: list(b.refused, 20, (x) => s(x, 60)) };
+  const no = await ledger.visit(await byIp(req, env.ADMIN_TOKEN, 'find'), { minute: 3, ip: perDay(env.FIND_PER_IP, 30), all }, t, 'find:all');
+  if (no === 'minute') throw new Fault(429, 'rate_limited', 'Too many searches at once. Wait a minute.'); if (no) throw new Fault(429, 'limit', 'The free searches of today are used up. Try again tomorrow, or use your own ChatGPT or Muse.');
+  const asked = String(env.FIND_MODEL || MODELS).split(',').map((m) => m.trim()).filter(Boolean), models = [...new Set(asked.length ? asked : MODELS.split(','))], began = Date.now();
+  const ms = env.TEST_MS ?? {}, whole = new AbortController(), cut = setTimeout(() => whole.abort(), Math.min(170000, Number(env.MAX_MS) || 170000)); // only the tests set TEST_MS
+  const until = env.UNTIL ? AbortSignal.any([whole.signal, env.UNTIL]) : whole.signal;
+  const question = (text, good, step, most) => nim(env, text, good, { list: ladder(env, models, t), until, step, most, again: ms.again ?? 2000 });
+  try {
+    const wanted = (d) => (Array.isArray(d?.searches) ? d.searches : []).map((x) => ({ q: s(x?.q, 80), kind: G.KINDS.includes(x?.kind) ? x.kind : '', max: typeof x?.max === 'number' && x.max > 0 && x.max < 1e7 ? x.max : 0 })).filter((x) => x.q && x.kind).slice(0, 7);
+    const plan = await question(G.planAsk(p), (d) => wanted(d).length > 0, ms.step1 ?? 10000, ms.most1 ?? 60000), searches = wanted(plan.d);
+    const got = (await Promise.allSettled(searches.map((x) => look(env, x, country, w.names.length ? [] : w.domains, until)))).filter((r) => r.status === 'fulfilled'), found = [];
+    for (const x of got.flatMap((r, search) => r.value.map((x) => ({ ...x, search })))) if (!(MONEY[country] && x.cur && x.cur !== MONEY[country]) && (!named.length || G.fromShop(G.link(x.url).host, w)) && !found.some((y) => G.same(x.url, y.url))) found.push(x);
+    const missing = named.filter((n) => !found.some((x) => G.fromShop(G.link(x.url).host, G.shops(n))));
+    const pick = found.length ? await question(G.pickAsk(p, found), (d) => Array.isArray(d?.items), ms.step2 ?? 45000, ms.most2 ?? 105000).catch(() => null) : null, plain = found.length > 0 && !pick;
+    const d = pick ? pick.d : plain ? firstOf(found) : { items: [], note: got.length ? 'The search found no products. Try other words.' : 'The product search did not answer. Try again in a moment.' };
+    console.log('find', 'ok', plan.model, pick?.model ?? 'none', searches.length, found.length, Date.now() - began);
+    return { ...chosen(d, found), urls: found.map((x) => x.url), sites: [], hints: '', searched: got.length, ...(missing.length ? { missing } : {}), ...(plain ? { plain: true } : {}) };
+  } catch (e) {
+    console.log('find', e.code ?? 'failed', e.model ?? '');
+    if (e.from === 429) throw new Fault(503, 'limit', 'The free searches of this website are used up for now. Try again later, or use your own ChatGPT or Muse.');
+    if (e.unsure) throw new Fault(504, 'failed', 'The AI did not answer in time. Try again, or use your own ChatGPT or Muse.');
+    throw new Fault(502, 'failed', 'The AI could not do this search. Try again later, or use your own ChatGPT or Muse.');
+  } finally { clearTimeout(cut); }
+}
+
+// the model chooses by number only: name, address, shop, price and picture are the catalogue's, whatever the model wrote. -> { text, pics }
+function chosen(d, found) {
+  const G = globalThis.GFShop, place = new Map(), taken = new Set(), items = [], pics = [];
+  const words = (v, n) => G.txt(typeof v === 'string' ? v.replace(/(https?:\/\/|www\.)\S*/gi, '') : '', n); // no address in free text either
+  (Array.isArray(d.items) ? d.items : []).slice(0, 30).forEach((x, i) => {
+    const n = Number(x?.n), f = Number.isInteger(n) ? found[n - 1] : null; if (!f || taken.has(n) || items.length >= 9) return; taken.add(n); place.set(i, items.length);
+    items.push({ name: f.name, kind: G.KINDS.includes(x.kind) ? x.kind : f.kind, url: f.url, shop: f.shop, price: f.price, currency: f.cur, image: f.img, size: f.sizes.includes(x.size) ? x.size : '', colour: words(x.colour, 7), length: words(x.length, 10), sleeve: words(x.sleeve, 10), neck: words(x.neck, 10), cloth: words(x.cloth, 40), why: words(x.why, 160) });
+    if (f.img) pics.push({ img: f.img, page: f.url });
+  });
+  const outfits = (Array.isArray(d.outfits) ? d.outfits : []).slice(0, 3).map((o) => ({ name: words(o?.name, 60), items: (Array.isArray(o?.items) ? o.items : []).map((n) => place.get(Number(n))).filter((n) => n != null), own: (Array.isArray(o?.own) ? o.own : []).slice(0, 8).map((id) => words(String(id), 12)) })).filter((o) => o.items.length);
+  return { text: JSON.stringify({ items, outfits, note: words(d.note, 240) }), pics };
 }
 
 // the question of the Allow page for someone with no code: it can be read and refused, not allowed
@@ -289,6 +403,7 @@ export async function handle(req, env) {
     if (path === '/v1/start') return say(await start(req, env, ledger));
     // only from a page of this server itself: a browser always says so in a POST
     if (path === '/v1/shop' && req.method === 'POST' && !req.headers.get('authorization') && env.GUESTS === true && env.ADMIN_TOKEN?.length >= 24 && origin === new URL(req.url).origin) return say(await visitor(req, env, ledger));
+    if (path === '/v1/find') return say(await find(req, env, ledger, origin === new URL(req.url).origin));
     if (path === '/v1/ask' || path.startsWith('/v1/ask/')) return say(await question(req, env, ledger, path));
     // removes ended guests. Anyone may ask (the daily cron of vercel.json does): it says nothing and can be repeated
     if (path === '/v1/sweep' && env.GUESTS === true && req.method === 'GET') { await ledger.sweep(clock(env)); return say({ ok: true }); }
