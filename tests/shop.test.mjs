@@ -129,3 +129,7 @@ test('the page shows the note when the products were not chosen by a model', asy
 test('a broken % in an address does not end the comparison of products', () => {
   assert.equal(G.same('https://shop-b.com/products/%E0%A4', 'https://shop-b.com/products/ok'), false); assert.equal(G.same('https://shop-b.com/products/%E0%A4', 'https://www.shop-b.com/products/%E0%A4'), true);
 });
+test('the page of a shop does not change the money of a price', () => {
+  const p = { price: 249, cur: 'CAD' }; assert.equal(G.priceFits(p, { price: 199, cur: 'CAD' }), true); assert.equal(G.priceFits(p, { price: 182, cur: 'USD' }), false); assert.equal(G.priceFits(p, { price: 182, cur: '' }), false); assert.equal(G.priceFits(p, { price: 0, cur: 'CAD' }), false);
+  assert.equal(G.priceFits({ price: 0, cur: '' }, { price: 182, cur: 'USD' }), true); assert.equal(G.priceFits({ price: 249, cur: '' }, { price: 182, cur: 'USD' }), true);
+});

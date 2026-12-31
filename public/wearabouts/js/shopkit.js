@@ -188,11 +188,13 @@
   /* what leaves for the website's own search (/v1/find), and the words that say so before the press: keep the two together. p: as for ask(). Not what the app learned (it quotes the person's notes), and not the colours of skin, hair and eyes */
   function forSite(p, country) { const o = { country: country || '', closet: (p.closet || []).slice(0, 80).map((x) => ({ id: x.id, name: txt(x.name, 50), hex: x.hex })) }; ['want', 'shops', 'place', 'budget', 'sizes', 'figure', 'styles', 'nots', 'liked', 'refused'].forEach((k) => { o[k] = p[k]; }); return o; }
   const SITE = 'A private test of the owner of this website. You stay here: the products appear in about a minute. Nothing is bought. This website sends your words, these boxes, men’s or women’s ranges, your style, what you do not wear, the names and colours of your clothes, and products that you liked or refused to an AI model at NVIDIA, which may keep them. The search words go to Shopify. No name, measurements, photo or notes. So write nothing private here. Large chains such as Zara or H&M are not in this search.';
+  /* may the price on the shop's page (x) replace the one of the search (p)? Not in another money: a shop shows the money of the place where the server that reads the page stands */
+  const priceFits = (p, x) => !!x.price && (!p.price || !p.cur || p.cur === x.cur);
   /* requests that wait in the closet for the person's own Muse (me.asks). The page and the server keep only what passes here: the newest 5, at most 3 days old */
   function cleanAsks(list, now) {
     now = now || Date.now(); const s = (v, n) => (typeof v === 'string' ? txt(v.replace(/[\u007f-\u009f]/g, ' '), n).trim() : ''), by = new Map();
     (Array.isArray(list) ? list : []).filter((a) => a && typeof a.id === 'string' && /^r[a-z0-9]{6,20}$/.test(a.id) && typeof a.at === 'number' && a.at >= now - 3 * 864e5 && a.at <= now + 864e5).sort((a, b) => a.at - b.at).forEach((a) => { by.delete(a.id); by.set(a.id, { id: a.id, want: s(a.want, 400), sites: s(a.sites, 200), place: s(a.place, 60), budget: s(a.budget, 80), sizes: s(a.sizes, 80), at: a.at }); });
     return [...by.values()].slice(-5);
   }
-  root.GFShop = { PHOTOS, SITE, forSite, cleanAsks, okHost, link, picture, shops, fromShop, same, requests, read, visit, toVisit, ask, planAsk, pickAsk, catalog, digits, askLinked, askOne, nameOf, kindOf, colourOf, clean, leftSay, product, wants, named, KINDS, txt };
+  root.GFShop = { priceFits, PHOTOS, SITE, forSite, cleanAsks, okHost, link, picture, shops, fromShop, same, requests, read, visit, toVisit, ask, planAsk, pickAsk, catalog, digits, askLinked, askOne, nameOf, kindOf, colourOf, clean, leftSay, product, wants, named, KINDS, txt };
 })(globalThis);

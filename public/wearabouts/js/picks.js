@@ -90,7 +90,7 @@
   }
   /* the shop's own page says the price, the picture and if it is sold out. Only with a server or the version on the person's computer */
   async function verify(ids) {
-    if (!AI().reader()) return; const q = ids.slice(); let gone = 0; const one = async () => { let id; while ((id = q.shift())) { const p = byId(id); if (!p) continue; try { const x = await read(p.url, false); if (!x) return; const now = byId(id); if (!now) continue; if (x.is && x.price) { now.price = x.price; if (x.cur) now.cur = x.cur; now.check = 'shop'; } if (x.img && x.is && x.img !== now.img) { now.img = x.img; pics.delete(id); bad.delete(id); } if (x.is && x.stock) now.stock = x.stock; } catch (e) { if (/no longer there/.test(e.message)) { me().picks = all().filter((y) => y.id !== id); gone++; } } draw(); } };
+    if (!AI().reader()) return; const q = ids.slice(); let gone = 0; const one = async () => { let id; while ((id = q.shift())) { const p = byId(id); if (!p) continue; try { const x = await read(p.url, false); if (!x) return; const now = byId(id); if (!now) continue; if (x.is && G.priceFits(now, x)) { now.price = x.price; if (x.cur) now.cur = x.cur; now.check = 'shop'; } if (x.img && x.is && x.img !== now.img) { now.img = x.img; pics.delete(id); bad.delete(id); } if (x.is && x.stock) now.stock = x.stock; } catch (e) { if (/no longer there/.test(e.message)) { me().picks = all().filter((y) => y.id !== id); gone++; } } draw(); } };
     await Promise.all([one(), one(), one()]); save(false); return gone;
   }
   async function search(f) {
