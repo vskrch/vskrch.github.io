@@ -126,9 +126,9 @@ async function visitor(req, env, ledger) {
   return shopPage(req, env, 2e6); // a smaller picture than for a person with an account
 }
 
-/* The website shops by itself, for its owner only (a private test: FIND_CODE, which their browser sends), with no account: a model at NVIDIA (the owner's NIM_API_KEY) writes searches, Shopify's product search runs them, and the model chooses.
-   NVIDIA's free key is for testing, not for visitors. Few are allowed: FIND_PER_IP and FIND_LIMIT in 24 hours. The questions are made here from the boxes, so that nobody can ask the model anything else. NVIDIA may keep what it gets: no notes, measurements, photo or colouring of the person go there */
-const MODELS = 'nvidia/nemotron-3-ultra-550b-a55b,nvidia/nemotron-3.5-super-vl-120b-a12b,z-ai/glm-5.3-flash,qwen/qwen4-35b-a3b,moonshotai/kimi-k3.1-pro,nvidia/nemotron-3.5-lightning-30b-a3b', CATALOG = 'https://catalog.shopify.com/api/ucp/mcp', AGENT = 'https://shopify.dev/ucp/agent-profiles/examples/2026-08-25/valid-with-capabilities.json';
+/* The website shops by itself, with no account: a model at NVIDIA (the owner's NIM_API_KEY) writes searches, Shopify's product search and, with SERPER_KEY, Google's shopping results run them, and the model chooses.
+   It is a test: for the owner (FIND_CODE, which their browser sends), and with FIND_OPEN=1 for everybody who joins as a beta tester. Few searches are allowed: FIND_PER_IP and FIND_LIMIT in 24 hours, and KEPT of them are left for the owner. The questions are made here from the boxes, so that nobody can ask the model anything else. NVIDIA may keep what it gets: no notes, measurements, photo or colouring of the person go there */
+const MODELS = 'nvidia/nemotron-3-ultra-550b-a55b,nvidia/nemotron-3.5-super-vl-120b-a12b,qwen/qwen4-35b-a3b,nvidia/nemotron-3.5-lightning-30b-a3b,z-ai/glm-5.3-flash,moonshotai/kimi-k3.1-pro', CATALOG = 'https://catalog.shopify.com/api/ucp/mcp', AGENT = 'https://shopify.dev/ucp/agent-profiles/examples/2026-08-25/valid-with-capabilities.json';
 const MONEY = { CA: 'CAD', US: 'USD', GB: 'GBP', AU: 'AUD', IN: 'INR', ...Object.fromEntries('AT BE CY DE EE ES FI FR GR HR IE IT LT LU LV MT NL PT SI SK'.split(' ').map((c) => [c, 'EUR'])) };
 
 // The ladder of models, best first. A model that failed or was overtaken goes to the end for BENCH: kept in this instance only, apart for each store
@@ -141,7 +141,7 @@ function ladder(env, models, t) {
 
 // one model, one question -> its JSON, when that is what good() takes
 async function one(env, model, text, signal, good) {
-  const r = await ask(Object.assign(Object.create(env), { UNTIL: signal }), 'nim', env.NIM_API_KEY, '/chat/completions', { model, messages: [{ role: 'user', content: text }], max_tokens: 8000, temperature: 0.3 });
+  const r = await ask(Object.assign(Object.create(env), { UNTIL: signal }), 'nim', env.NIM_API_KEY, '/chat/completions', { model, messages: [{ role: 'user', content: text }], max_tokens: 8000, temperature: 0.3, chat_template_kwargs: { enable_thinking: false } } /* with thinking the choice took 45 s, without it 4 s */);
   const out = String(r.choices?.[0]?.message?.content ?? '').replace(/^[\s\S]*<\/think>/, ''); let d; try { d = JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1)); } catch { /* below */ }
   if (!good(d)) throw Object.assign(new Fault(502, 'failed', 'The AI could not do this search.'), { from: 200 });
   return d;
@@ -185,6 +185,27 @@ function firstOf(found) {
   return { items, note: 'The AI did not answer, so these are the first results of the shops, not chosen for you.' };
 }
 
+/* Google's shopping results through Serper. Only search words and the country go there. Each search costs the owner credits, so never more than GOOGLE_MOST in one request and none twice.
+   An answer that says the key or the credit is no good stops it for COLD, in this instance */
+const SERPER = 'https://google.serper.dev/shopping', COLD = 6e5, cold = new WeakMap(), GOOGLE_MOST = 14, KEPT = 10;
+const serperUp = (env, t) => !!env.SERPER_KEY && !(cold.get(env.LEDGER) > t);
+async function google(env, q, country, until, t) {
+  const r = await fetch(env.TEST_SERPER || SERPER, { method: 'POST', redirect: 'error', headers: { 'content-type': 'application/json', 'x-api-key': env.SERPER_KEY }, signal: AbortSignal.any([until, AbortSignal.timeout(10000)]), body: JSON.stringify({ q, ...(country ? { gl: country.toLowerCase() } : {}), hl: 'en', num: 10 }) }); // only the tests set TEST_SERPER
+  if ([400, 401, 402, 403, 429].includes(r.status)) { if (serperUp(env, t)) console.log('find', 'serper', r.status); cold.set(env.LEDGER, t + COLD); }
+  if (!r.ok) throw new Error('search');
+  return globalThis.GFShop.serper(await r.json(), country);
+}
+/* the Google searches of a plan -> [{ search, q }]. No shop named: one for each search. Named: the shop's name after the words, each shop with another piece first, GOOGLE_MOST at most */
+function googleAsks(searches, w) {
+  const G = globalThis.GFShop, shops = new Map(), out = new Map();
+  for (const name of w.names.concat(w.domains.map(G.shopKey))) if (G.shopKey(name) && !shops.has(G.shopKey(name))) shops.set(G.shopKey(name), name);
+  const names = [...shops.values()], add = (search, q) => { if (out.size < GOOGLE_MOST && !out.has(q.toLowerCase())) out.set(q.toLowerCase(), { search, q }); };
+  if (!names.length) searches.forEach((x, i) => add(i, x.q));
+  const bare = (q) => w.names.concat(w.domains, names).reduce((a, n) => a.replace(new RegExp(`(^|\\s)${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=$|\\s)`, 'gi'), ' '), q).replace(/\s+/g, ' ').trim(); // the plan may name shops already
+  for (let r = 0; r < searches.length && names.length; r++) names.forEach((name, j) => { const i = (r + j) % searches.length; add(i, `${bare(searches[i].q)} ${name}`.trim()); });
+  return [...out.values()];
+}
+
 // one search of the catalogue: only the search words, the country, its money, a price limit and shop domains go there
 async function look(env, x, country, domains, until) {
   const cur = MONEY[country], G = globalThis.GFShop;
@@ -195,15 +216,19 @@ async function look(env, x, country, domains, until) {
 }
 
 async function find(req, env, ledger, here) {
-  const G = globalThis.GFShop, all = perDay(env.FIND_LIMIT, 30), code = String(env.FIND_CODE ?? ''), on = !!(env.NIM_API_KEY && all && code.length >= 24 && env.GUESTS === true && env.ADMIN_TOKEN?.length >= 24);
-  const mine = on && await sha(req.headers.get('x-find-code') ?? '') === await sha(code); // the hashes, so that the time of the answer says nothing of the code
-  if (req.method === 'GET') return { on: mine }; if (req.method !== 'POST' || !mine) throw new Fault(404, 'bad', 'Not found.');
+  const G = globalThis.GFShop, all = perDay(env.FIND_LIMIT, 40), code = String(env.FIND_CODE ?? ''), set = !!(env.NIM_API_KEY && all && env.GUESTS === true && env.ADMIN_TOKEN?.length >= 24), t = clock(env);
+  const mine = set && code.length >= 24 && await sha(req.headers.get('x-find-code') ?? '') === await sha(code); // the hashes, so that the time of the answer says nothing of the code
+  const open = set && env.FIND_OPEN === '1' && all > KEPT;
+  if (req.method === 'GET') { const on = mine || open; return { on, beta: on && !mine, ...(on && env.SERPER_KEY ? { all: true } : {}) }; }
+  if (req.method !== 'POST' || !(mine || open)) throw new Fault(404, 'bad', 'Not found.');
   if (!here) throw new Fault(403, 'bad', 'This page may not use this server.');
-  const b = await body(req, 40000), s = (v, n) => (typeof v === 'string' ? v.replace(/[<>\u0000-\u001f\u007f-\u009f]/g, ' ').trim().slice(0, n) : ''), list = (v, n, f) => (Array.isArray(v) ? v.slice(0, n).map(f).filter(Boolean) : []), t = clock(env);
+  const b = await body(req, 40000), s = (v, n) => (typeof v === 'string' ? v.replace(/[<>\u0000-\u001f\u007f-\u009f]/g, ' ').trim().slice(0, n) : ''), list = (v, n, f) => (Array.isArray(v) ? v.slice(0, n).map(f).filter(Boolean) : []);
+  if (!mine && b.beta !== true) throw new Fault(404, 'bad', 'Not found.'); // a visitor has joined the test
   const w = G.shops(s(b.shops, 200)), named = w.names.concat(w.domains), land = s(b.country, 3), country = /^[A-Z]{2}$/.test(land) ? land : '';
   const p = { want: s(b.want, 400), shops: s(b.shops, 200), place: s(b.place, 60), budget: s(b.budget, 80), sizes: s(b.sizes, 80), figure: b.figure === 'm' ? 'm' : 'f', styles: s(b.styles, 200), nots: s(b.nots, 300), today: new Date(t).toISOString().slice(0, 10),
     closet: list(b.closet, 80, (x) => x && s(x.name, 50) && { id: s(x.id, 12), name: s(x.name, 50), hex: /^#[0-9a-f]{6}$/i.test(x.hex) ? x.hex : '' }), liked: list(b.liked, 12, (x) => s(x, 60)), refused: list(b.refused, 20, (x) => s(x, 60)) };
-  const no = await ledger.visit(await byIp(req, env.ADMIN_TOKEN, 'find'), { minute: 3, ip: perDay(env.FIND_PER_IP, 30), all }, t, 'find:all');
+  // the owner is not counted for their address, but in the total, of which KEPT are theirs
+  const no = await ledger.visit(await byIp(req, env.ADMIN_TOKEN, mine ? 'find-own' : 'find'), { minute: 3, ip: mine ? 1e9 : perDay(env.FIND_PER_IP, 10), all: mine ? all : all - KEPT }, t, 'find:all');
   if (no === 'minute') throw new Fault(429, 'rate_limited', 'Too many searches at once. Wait a minute.'); if (no) throw new Fault(429, 'limit', 'The free searches of today are used up. Try again tomorrow, or use your own ChatGPT or Muse.');
   const asked = String(env.FIND_MODEL || MODELS).split(',').map((m) => m.trim()).filter(Boolean), models = [...new Set(asked.length ? asked : MODELS.split(','))], began = Date.now();
   const ms = env.TEST_MS ?? {}, whole = new AbortController(), cut = setTimeout(() => whole.abort(), Math.min(170000, Number(env.MAX_MS) || 170000)); // only the tests set TEST_MS
@@ -211,14 +236,25 @@ async function find(req, env, ledger, here) {
   const question = (text, good, step, most) => nim(env, text, good, { list: ladder(env, models, t), until, step, most, again: ms.again ?? 2000 });
   try {
     const wanted = (d) => (Array.isArray(d?.searches) ? d.searches : []).map((x) => ({ q: s(x?.q, 80), kind: G.KINDS.includes(x?.kind) ? x.kind : '', max: typeof x?.max === 'number' && x.max > 0 && x.max < 1e7 ? x.max : 0 })).filter((x) => x.q && x.kind).slice(0, 7);
-    const plan = await question(G.planAsk(p), (d) => wanted(d).length > 0, ms.step1 ?? 10000, ms.most1 ?? 60000), searches = wanted(plan.d);
-    const got = (await Promise.allSettled(searches.map((x) => look(env, x, country, w.names.length ? [] : w.domains, until)))).filter((r) => r.status === 'fulfilled'), found = [];
-    for (const x of got.flatMap((r, search) => r.value.map((x) => ({ ...x, search })))) if (!(MONEY[country] && x.cur && x.cur !== MONEY[country]) && (!named.length || G.fromShop(G.link(x.url).host, w)) && !found.some((y) => G.same(x.url, y.url))) found.push(x);
-    const missing = named.filter((n) => !found.some((x) => G.fromShop(G.link(x.url).host, G.shops(n))));
-    const pick = found.length ? await question(G.pickAsk(p, found), (d) => Array.isArray(d?.items), ms.step2 ?? 45000, ms.most2 ?? 105000).catch(() => null) : null, plain = found.length > 0 && !pick;
-    const d = pick ? pick.d : plain ? firstOf(found) : { items: [], note: got.length ? 'The search found no products. Try other words.' : 'The product search did not answer. Try again in a moment.' };
+    const plan = await question(G.planAsk(p), (d) => wanted(d).length > 0, ms.step1 ?? 10000, ms.most1 ?? 60000), searches = wanted(plan.d).map((x) => ({ ...x, q: G.ranged(x.q, p.figure) }));
+    const googled = serperUp(env, t) ? googleAsks(searches, w) : [];
+    const [shopify, others] = await Promise.all([Promise.allSettled(searches.map((x) => look(env, x, country, w.names.length ? [] : w.domains, until))), Promise.allSettled(googled.map((g) => google(env, g.q, country, until, t)))]);
+    const found = [], figure = p.figure; let searched = 0;
+    const fromNamed = (x, shops) => G.fromShop(G.link(x.url, true).host, shops) || (!!x.google && G.fromSource(x.shop, shops));
+    searches.forEach((x, search) => {
+      const got = (shopify[search].status === 'fulfilled' ? [shopify[search].value] : []).concat(others.filter((r, i) => r.status === 'fulfilled' && googled[i].search === search).map((r) => r.value.map((p) => ({ ...p, kind: x.kind, google: true }))));
+      if (got.length) searched++;
+      // Shopify has the price limit in its search, Google has not
+      const fit = got.map((l) => l.filter((p) => !(MONEY[country] && p.cur && p.cur !== MONEY[country]) && !(p.google && x.max && p.cur && p.cur === MONEY[country] && p.price > x.max) && (!named.length || fromNamed(p, w))));
+      const low = G.floor(fit.flat().map((p) => p.price)), lists = fit.map((l) => l.filter((p) => !p.price || p.price >= low));
+      // in turn from each list, so that no shop is left out for its place: 10 at most for one search
+      for (let k = 0, n = 0; n < 10 && lists.some((l) => k < l.length); k++) for (const l of lists) { const p = l[k]; if (p && n < 10 && !G.otherRange(p.name, figure) && !found.some((y) => G.same(p.url, y.url) || G.shelfKey(p) === G.shelfKey(y))) { found.push({ ...p, search }); n++; } }
+    });
+    const missing = named.filter((n) => !found.some((x) => fromNamed(x, G.shops(n))));
+    const pick = found.length ? await question(G.pickAsk(p, found), (d) => Array.isArray(d?.items), ms.step2 ?? 15000, ms.most2 ?? 105000).catch(() => null) : null, plain = found.length > 0 && !pick;
+    const d = pick ? pick.d : plain ? firstOf(found) : { items: [], note: searched ? 'The search found no products. Try other words.' : 'The product search did not answer. Try again in a moment.' };
     console.log('find', 'ok', plan.model, pick?.model ?? 'none', searches.length, found.length, Date.now() - began);
-    return { ...chosen(d, found), urls: found.map((x) => x.url), sites: [], hints: '', searched: got.length, ...(missing.length ? { missing } : {}), ...(plain ? { plain: true } : {}) };
+    return { ...chosen(d, found), urls: found.map((x) => x.url), sites: [], hints: '', searched, ...(missing.length ? { missing } : {}), ...(plain ? { plain: true } : {}) };
   } catch (e) {
     console.log('find', e.code ?? 'failed', e.model ?? '');
     if (e.from === 429) throw new Fault(503, 'limit', 'The free searches of this website are used up for now. Try again later, or use your own ChatGPT or Muse.');
@@ -227,13 +263,13 @@ async function find(req, env, ledger, here) {
   } finally { clearTimeout(cut); }
 }
 
-// the model chooses by number only: name, address, shop, price and picture are the catalogue's, whatever the model wrote. -> { text, pics }
+// the model chooses by number only: name, address, shop, prices and picture are the search's, whatever the model wrote. -> { text, pics }
 function chosen(d, found) {
   const G = globalThis.GFShop, place = new Map(), taken = new Set(), items = [], pics = [];
   const words = (v, n) => G.txt(typeof v === 'string' ? v.replace(/(https?:\/\/|www\.)\S*/gi, '') : '', n); // no address in free text either
   (Array.isArray(d.items) ? d.items : []).slice(0, 30).forEach((x, i) => {
     const n = Number(x?.n), f = Number.isInteger(n) ? found[n - 1] : null; if (!f || taken.has(n) || items.length >= 9) return; taken.add(n); place.set(i, items.length);
-    items.push({ name: f.name, kind: G.KINDS.includes(x.kind) ? x.kind : f.kind, url: f.url, shop: f.shop, price: f.price, currency: f.cur, image: f.img, size: f.sizes.includes(x.size) ? x.size : '', colour: words(x.colour, 7), length: words(x.length, 10), sleeve: words(x.sleeve, 10), neck: words(x.neck, 10), cloth: words(x.cloth, 40), why: words(x.why, 160) });
+    items.push({ name: f.name, kind: G.KINDS.includes(x.kind) ? x.kind : f.kind, url: f.url, shop: f.shop, price: f.price, currency: f.cur, ...(G.deal(f.price, f.was) ? { was: f.was } : {}), image: f.img, size: f.sizes.includes(x.size) ? x.size : '', colour: words(x.colour, 7), length: words(x.length, 10), sleeve: words(x.sleeve, 10), neck: words(x.neck, 10), cloth: words(x.cloth, 40), why: words(x.why, 160) });
     if (f.img) pics.push({ img: f.img, page: f.url });
   });
   const outfits = (Array.isArray(d.outfits) ? d.outfits : []).slice(0, 3).map((o) => ({ name: words(o?.name, 60), items: (Array.isArray(o?.items) ? o.items : []).map((n) => place.get(Number(n))).filter((n) => n != null), own: (Array.isArray(o?.own) ? o.own : []).slice(0, 8).map((id) => words(String(id), 12)) })).filter((o) => o.items.length);

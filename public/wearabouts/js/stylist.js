@@ -61,7 +61,7 @@
   /* a product: its garment, its shop, and its price beside the person's own budget or the other prices */
   function productFeatures(p, me) {
     const out = featuresOf([Object.assign({}, p, { colours: [{ hex: p.hex }] })]);
-    if (p.host) out.push('shop:' + String(p.host).toLowerCase().replace(/[^a-z0-9.-]/g, '').slice(0, 40));
+    const shop = p.via === 'google' ? p.shop : p.host; if (shop) out.push('shop:' + String(shop).toLowerCase().replace(/[^a-z0-9.-]/g, '').slice(0, 40)); // Google's link names no shop
     const budget = +((/\d+(?:\.\d+)?/.exec(String((me && me.shops && me.shops.budget) || '').replace(/,(?=\d{3})/g, '')) || [])[0]) || 0;
     const all = ((me && me.picks) || []).map((x) => +x.price).filter((x) => x > 0).sort((a, b) => a - b), ref = budget || (all.length > 2 ? all[Math.floor(all.length / 2)] : 0);
     if (+p.price > 0 && ref) out.push('price:' + (p.price > ref * 1.15 ? 'high' : p.price < ref * 0.6 ? 'low' : 'mid'));

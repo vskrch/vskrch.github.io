@@ -36,9 +36,13 @@ Someone who brings their own AI needs no invitation: they give the AI app the ad
 
 ### The website shops by itself
 
-A private test for you, the owner: with `NIM_API_KEY` and `FIND_CODE` set, **Shop for me** searches inside Wearabouts, in the browsers where you turned it on. Visitors do not see it. The server asks a model at [NVIDIA NIM](https://build.nvidia.com) for the searches, runs them in Shopify's product search (no key; shops that are not in it, such as large chains, are not found) and asks the model to choose. It needs what the own copies need (Postgres and an `ADMIN_TOKEN`), and works only from the website of the server itself. NVIDIA may keep what it gets and allows no personal data, so no name, measurements, photo, notes or colour of skin, hair or eyes is sent.
+A test, for testing only (an educational proof of concept). With `NIM_API_KEY` and `FIND_CODE` set, **Shop for me** searches inside Wearabouts, in the browsers where you turned it on. With `FIND_OPEN=1` everybody who opens your website can join as a beta tester, with no key and no code: the button says **Join the beta test and shop** the first time.
 
-**NVIDIA's trial terms allow the free key for internal testing and evaluation only, not production. `FIND_CODE` is what keeps this inside those terms: only you can use it. Do not give the link to others. A feature for visitors needs an NVIDIA subscription.**
+The server asks a model at [NVIDIA NIM](https://build.nvidia.com) for the searches, runs them in Shopify's product search (no key; shops that are not in it, such as large chains, are not found) and, with `SERPER_KEY`, also in Google's shopping results through [Serper](https://serper.dev), and asks the model to choose. It needs what the own copies need (Postgres and an `ADMIN_TOKEN`), and works only from the website of the server itself. NVIDIA may keep what it gets and use it to improve its products, and allows no personal data, so no name, measurements, photo, notes or colour of skin, hair or eyes is sent.
+
+**NVIDIA's trial terms allow the free key for internal testing and evaluation only, not production. Without `FIND_OPEN` only you use it, with your `FIND_CODE`. `FIND_OPEN=1` lets other people use your key: that is your decision, and a public or production use needs an NVIDIA subscription.**
+
+**Serper.** Each search costs 2 of your Serper credits. One press sends at most 7 searches, or at most 14 when the person names shops, and never one of them twice. When Serper says that the key or the credit is no good (400, 401, 402, 403, 429), it is not asked for 10 minutes (kept in memory, for each instance) and Shopify is used alone. Google gives an old price for some products only, and its link leads to the shop through Google.
 
 To turn it on in your browser:
 
@@ -49,13 +53,15 @@ To turn it on in your browser:
 | --- | --- |
 | `NIM_API_KEY` | Your key at NVIDIA. Keep it secret. Empty: off, and people use their own AI. |
 | `FIND_CODE` | Your own code, at least 24 characters (see above). Empty or shorter: off. |
-| `FIND_MODEL` | Optional. Models, separated by commas, best first: the ladder below. Empty: `nvidia/nemotron-3-ultra-550b-a55b,nvidia/nemotron-3.5-super-vl-120b-a12b,z-ai/glm-5.3-flash,qwen/qwen4-35b-a3b,moonshotai/kimi-k3.1-pro,nvidia/nemotron-3.5-lightning-30b-a3b`. |
-| `FIND_LIMIT` | Searches in any 24 hours for all together. Empty or not a number of 0 or more: 30. **0 turns it off.** |
-| `FIND_PER_IP` | Searches in any 24 hours for one IP address. Empty or not a number of 0 or more: 30. |
+| `FIND_MODEL` | Optional. Models, separated by commas, best first: the ladder below. Empty: `nvidia/nemotron-3-ultra-550b-a55b,nvidia/nemotron-3.5-super-vl-120b-a12b,qwen/qwen4-35b-a3b,nvidia/nemotron-3.5-lightning-30b-a3b,z-ai/glm-5.3-flash,moonshotai/kimi-k3.1-pro`. |
+| `FIND_OPEN` | `1`: visitors of your website can join the beta test. Anything else: only your code works. |
+| `SERPER_KEY` | Optional. Your key at Serper, for Google's shopping results. Keep it secret. |
+| `FIND_LIMIT` | Searches in any 24 hours for all together. Empty or not a number of 0 or more: 40. **0 turns it off.** 10 of them are kept for you: visitors stop at `FIND_LIMIT` − 10, and with 10 or fewer it is closed to them. |
+| `FIND_PER_IP` | Searches in any 24 hours for one IP address of a visitor. Empty or not a number of 0 or more: 10. Yours, with the code, are not counted for your address. |
 
 `MONTH_LIMIT` does not count these searches.
 
-**The ladder of models.** The first model is asked. When it has not answered after 10 s (45 s for the second question, the choice), the next one starts beside it; when one fails, the next starts at once. The first usable answer wins and the others are stopped. When all have failed, those that were busy, broken or unreadable are asked once more. A refused key stops it all. A model that failed or was overtaken goes to the end of the ladder for 10 minutes (kept in memory, for each instance of the server). The searches have 60 s, the choice 105 s, all together 170 s. When no model makes the choice, the first products of each search are shown, and the page says so.
+**The ladder of models.** The first model is asked. When it has not answered after 10 s (15 s for the second question, the choice), the next one starts beside it; when one fails, the next starts at once. The first usable answer wins and the others are stopped. When all have failed, those that were busy, broken or unreadable are asked once more. A refused key stops it all. A model that failed or was overtaken goes to the end of the ladder for 10 minutes (kept in memory, for each instance of the server). The searches have 60 s, the choice 105 s, all together 170 s. When no model makes the choice, the first products of each search are shown, and the page says so.
 
 **Limits.** In any 24 hours `START_PER_IP` new copies for one IP address and `START_LIMIT` for the server. Each holds at most 8,000,000 characters of pictures (the profile is limited as for everybody) and reads at most 40 shop pages a minute.
 

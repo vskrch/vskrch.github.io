@@ -239,3 +239,21 @@ label:has(+ input.sr:focus-visible), .ms .val[data-edit]:focus-visible, #sheet .
 #trybox .link { min-height: 44px; font: inherit; font-weight: 600; text-align: left; }
 #trybox textarea { width: 100%; box-sizing: border-box; resize: vertical; font: 400 13px/1.5 var(--text); padding: 10px; border-radius: 10px; }
 @media (pointer: coarse) { #trybox textarea { font-size: 16px; } #trybox select, #trybox input.field { min-height: 44px; } }
+
+/* the shop labels of the figure (#tags), and the switch that shows all labels */
+#tags { position: fixed; left: 0; top: 0; width: 0; height: 0; transition: opacity 0.2s linear; }
+#tags[hidden], #marks.away ~ #tags, #marks.turned ~ #tags, body.asking #tags, body.starting #tags, .booting #tags, .cold #tags, .no-gl #tags, .no-gl #figlbl, #figlbl[hidden] { display: none; }
+#tags .tg { position: absolute; box-sizing: border-box; height: 80px; padding: 5px 10px; border-radius: 9px; background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18); font: 400 12px/1.4 var(--text); display: flex; flex-direction: column; justify-content: center; }
+#tags .tg b, #tags .tg span, #tags .tg a { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; flex: none; }
+#tags .tg a { color: var(--ink); font-weight: 600; text-decoration: underline; line-height: 28px; }
+/* not shown, but there for the keyboard and a screen reader: it shows when its link has the focus */
+#tags .tg.own { height: auto; }
+/* not shown, but there for the keyboard and a screen reader: it shows when its link has the focus. Beside the figure the other labels (#marks) show the own pieces */
+#tags .tg:not(.show):not(:focus-within), #tags:not(.list) .tg.own { position: absolute; width: 1px !important; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); box-shadow: none; }
+#tags.list { left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; height: auto; display: flex; align-items: flex-end; gap: 6px; overflow-x: auto; overscroll-behavior: contain; z-index: 4; }
+#tags.list .tg.show, #tags.list .tg:focus-within { position: relative; flex: none; height: auto; width: min(248px, 82%); }
+#tags.list .tg.own.show { width: auto; max-width: 60%; min-height: 44px; }
+#tags.list .tg a { display: flex; align-items: center; min-height: 44px; line-height: 1.3; }
+#marks .wl.pr rect { pointer-events: auto; filter: none; }
+body.lbls:not(.tglist):not(.no-gl) #marks .wl[data-sl] { opacity: 1; pointer-events: auto; }
+@media (max-width: 1099px) { html:not(.side) #figlbl { position: fixed; left: 8px; top: 92px; } #figtool #figlbl button { min-height: 44px; min-width: 56px; } }

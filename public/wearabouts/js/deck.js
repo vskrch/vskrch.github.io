@@ -234,9 +234,9 @@
   const TRACK = /^(utm_.*|ref|aff|affiliate|tag|clickid|gclid|fbclid|irclickid|cjevent|awc)$/i, txt = (x, n) => String(x == null ? '' : x).replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, n);
   /* a link to a product page of a shop: https, a host name and a path. Parts that pay or track are taken away. */
   function cleanUrl(u) {
-    if (typeof u !== 'string' || u.length > 700 || /[\s"'<>`@\\]/.test(u)) return null; const m = /^https:\/\/([a-z0-9-]+(?:\.[a-z0-9-]+)+)(\/[^?#]*)?(\?[^#]*)?(#.*)?$/i.exec(u); if (!m) return null;
+    if (typeof u !== 'string' || u.length > 2100 || /[\s"'<>`@\\]/.test(u)) return null; const m = /^https:\/\/([a-z0-9-]+(?:\.[a-z0-9-]+)+)(\/[^?#]*)?(\?[^#]*)?(#.*)?$/i.exec(u); if (!m) return null;
     const host = m[1].toLowerCase(), path = m[2] || '/', q = (m[3] || '').slice(1).split('&').filter(x => x && !TRACK.test(x.split('=')[0])).join('&'), out = 'https://' + host + path + (q ? '?' + q : '');
-    return out.length <= 600 && path.length > 1 ? { url: out, host: host.replace(/^www\./, '') } : null;
+    /* Google's product link (the website's search) is long */ return (u.length <= 700 && out.length <= 600 || host === 'www.google.com' && path === '/search' && /[?&]ibp=oshop(&|$)/.test(out) && out.length <= 2000) && path.length > 1 ? { url: out, host: host.replace(/^www\./, '') } : null;
   }
   const nextDay = d => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + 1); return t.toISOString().slice(0, 10); };
   const plain = hex => { const l = S.hexLab(hex); let best = COLS[0], bd = 1e9; COLS.forEach(c => { const d = S.dE(l, S.hexLab(c[2])); if (d < bd) { bd = d; best = c; } }); return best[0]; };
@@ -250,7 +250,7 @@
     d.products.slice(0, 40).forEach(x => {
       if (!x || typeof x !== 'object') return drop('form');
       const i = LETTERS.indexOf(String(x.type || '').trim().toUpperCase().charAt(0)), card = i >= 0 && String(x.type || '').trim() ? kept[i] : null; if (!card) return drop('kind');
-      const u = cleanUrl(x.url); if (!u) return drop('link'); if (x.opened !== true) return drop('opened');
+      const u = cleanUrl(x.url); if (!u || u.host === 'google.com') return drop('link'); if (x.opened !== true) return drop('opened');
       const price = +(x.price != null ? x.price : x.usd); if (!(price >= 1 && price <= 50000)) return drop('price'); const name = txt(x.name, 80); if (!name) return drop('name');
       if (seenUrl[u.url]) return drop('twice'); if ((per[i] || 0) >= 3 || out.length >= 12) return drop('many'); seenUrl[u.url] = 1; per[i] = (per[i] || 0) + 1;
       const hex = hexOk(x.colour) ? x.colour.toLowerCase() : card.hex, cur = /^[A-Z]{3}$/.test(String(x.currency || '')) ? x.currency : x.usd != null ? 'USD' : o.cur || 'USD', seen = /^\d{4}-\d\d-\d\d$/.test(x.seen || '') && (!today || x.seen <= nextDay(today)) ? x.seen : today;

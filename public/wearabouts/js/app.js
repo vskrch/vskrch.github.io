@@ -883,8 +883,8 @@
   }
   { const fl = $('flat'); if (fl) fl.addEventListener('transitionend', e => { if (e.propertyName === 'top' || e.propertyName === 'bottom') pagerSync(); }); }   /* r136 */
   function renderMarks(animate) {
-    pagerSync();
-    if (!stage || !window.stylerBody || shopAsk()) { marks.innerHTML = ''; return; }
+    pagerSync(); tagAt = {};
+    if (!stage || !window.stylerBody || shopAsk()) { marks.innerHTML = ''; tagsSync(); return; }
     const r0 = canvas.getBoundingClientRect(), r = K === 1 ? r0 : { left: r0.left / K, top: r0.top / K, right: r0.right / K, bottom: r0.bottom / K, width: r0.width / K, height: r0.height / K }, m = mNow(), H = m.height / 100, B = window.stylerBody(m), fr = frameFor(state.act), act = state.act, phone = isPhone();
     const P = (x, y, z) => { const p = stage.project(x, y, z || 0, fr); return [p.x * r.width, p.y * r.height]; }, an = animate && !reduced();
     const line = (a, b, c, i) => svgEl('line', { x1: f1(a[0]), y1: f1(a[1]), x2: f1(b[0]), y2: f1(b[1]), class: 'mk' + (c ? ' ' + c : '') + (an ? ' draw' : ''), style: '--len:' + Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) + 2) + ';--d:' + (0.25 + (i || 0) * 0.06) + 's' });
@@ -951,8 +951,38 @@
       h += '<g class="turnhint' + (an ? ' pop' : '') + '" style="--d:0.9s"><path class="mk" d="M' + f1(x - 24) + ' ' + f1(y - 5.5) + ' a12 4.2 0 0 0 24 0 m-4.6 -1.4 l4.6 1.4 l-1.6 4.4 M' + f1(x - 24) + ' ' + f1(y - 5.5) + ' m4.6 -1.4 l-4.6 1.4 l1.6 4.4"/><text x="' + f1(tight ? x + 9 : x - 32) + '" y="' + f1(y + 0.5) + '" class="tx" text-anchor="' + (tight ? 'start' : 'end') + '">Drag to turn</text></g>'; }
     { const ae = document.activeElement, fk = ae && ae !== document.body && marks.contains(ae) && ae.dataset ? (ae.dataset.pick != null ? '[data-pick="' + ae.dataset.pick + '"]' : ae.dataset.pickdone != null ? '[data-pickdone]' : ae.dataset.wl ? '[data-wl="' + ae.dataset.wl + '"]' : '') : '';
       marks.innerHTML = h; if (fk) { const e = marks.querySelector(fk); if (e) { try { e.focus({ preventScroll: true }); } catch (x) {} } } }
-    hintClear();
+    hintClear(); tagsSync();
   }
+  /* ---- the shop labels (#tags): a piece that is a product says its price, its discount and its shop, and has a link to it. One of the person's own says what they paid.
+     Beside the figure on a wide screen (wearLabels keeps their place), else in a row above the card. They show on hover or tap of the piece, or all with the switch "Labels" */
+  let tagAt = {}, tagOpen = '', tagHik = '';
+  const store = () => { try { return window.localStorage; } catch (e) { return null; } }; // blocked storage throws at the first touch
+  let lblAll = window.GFShop.labels.read(store());
+  const slotL = p => p.kind === 'skirt' || p.kind === 'trousers' ? 'bottom' : p.kind;
+  const paidSay = p => isMe() && p.price > 0 && !p.pick && p.own !== false && p.status !== 'consider' ? 'Paid ' + window.GFWear.money(p.price) : '';
+  const shopOf = p => isMe() && window.GFPicks && (p.pick || (p.status === 'consider' && state.me.buy && state.me.buy[p.id])) ? window.GFPicks.label(p) : null;
+  function tagsShow() { document.body.classList.toggle('lbls', lblAll); const b = document.querySelector('[data-labels]'); if (b) b.setAttribute('aria-pressed', String(lblAll)); $('tags').querySelectorAll('.tg').forEach(g => g.classList.toggle('show', window.GFShop.labels.shows(g.dataset.sl, lblAll, tagOpen, tagHik))); }
+  function tagsSync() {
+    const el = $('tags'); if (!el) return; const phone = isPhone(), on = state.act === 3 && !!stage && !!window.stylerBody && !shopAsk() && !state.draft && !state.asking && !(phone && upFor(3) && !isSide());
+    const items = on ? outfitNow() : [], shop = new Map(items.map(p => [p, shopOf(p)]).filter(t => t[1])), any = shop.size || items.some(paidSay);
+    const h = items.map(p => window.GFShop.tagHTML(slotL(p), shop.get(p), p.name, paidSay(p))).join('');
+    if (el.dataset.h !== h) { el.dataset.h = h; const i = [...el.querySelectorAll('a')].indexOf(document.activeElement); el.innerHTML = h; if (i >= 0) { const a = el.querySelectorAll('a')[i]; if (a) a.focus({ preventScroll: true }); } }
+    if (!el.querySelector('.tg:not(.own)[data-sl="' + tagOpen + '"]')) tagOpen = '';
+    /* beside the figure when wearLabels found the room (a wide screen), else one row that is moved sideways: it then carries every piece of the outfit */
+    const beside = shop.size ? [...shop.keys()].every(p => tagAt[slotL(p)]) : !phone, list = !beside && items.length > 0 && (any || lblAll);
+    el.hidden = !(any || list); el.classList.toggle('list', list); document.body.classList.toggle('tglist', list);
+    el.querySelectorAll('.tg').forEach(g => { const a = beside && !g.classList.contains('own') && tagAt[g.dataset.sl]; g.style.left = a ? f1(a.x) + 'px' : ''; g.style.top = a ? f1(a.y) + 'px' : ''; g.style.width = a ? f1(a.w) + 'px' : ''; });
+    el.style.cssText = ''; if (K !== 1) el.style.zoom = String(K); // the places are those of the marks, which are shown K times larger
+    if (list) { /* the row stands above the arrows of the outfits or the card. With the card at the side, at the foot of the picture, beside the figure's buttons or above them */
+      const box = id => { const n = $(id), q = n && !n.hidden ? n.getBoundingClientRect() : null; return q && q.width ? q : null; };
+      let low = innerHeight / K;
+      if (isSide()) { const card = box('plate'), tool = box('figtool'), column = tool && tool.height > tool.width, left = column ? tool.right / K + 8 : 8; if (tool && !column) low = tool.top / K;
+        el.style.left = f1(left) + 'px'; if (card && card.left > 0) el.style.width = f1(Math.max(200, Math.min(520, card.left / K - 8 - left))) + 'px'; }
+      else { const under = box('pager') || box('dock'); if (under && under.top > 0) low = under.top / K; }
+      el.style.bottom = f1(innerHeight / K - low + 8) + 'px'; }
+    tagsShow();
+  }
+  function tagPick(k) { tagOpen = k && $('tags').querySelector('.tg:not(.own)[data-sl="' + k + '"]') ? k : ''; tagsShow(); if (tagOpen && document.body.classList.contains('quiet')) tapShow(tagOpen); }
   /* r133: on a computer the hint beside the feet is not shown where the words or chips of the left block reach its line (1366x768 after an answer:
      "Drag to turn" stood 18 px to the right of the third chip and read as a fourth chip). Checked after each drawing of the marks and of the block. */
   function hintClear() { const h = marks.querySelector('.turnhint'); if (!h) return; h.style.display = ''; if (isPhone()) return; const cv = $('cover'); if (!cv) return;
@@ -1029,8 +1059,10 @@
     const tags = items.map(p => { const a = sp[p.kind]; if (!a) return null; /* the name of the piece when the room allows it (Denim jacket), or else its sort (Jacket) */
       const nw = !!(dk && dc && p.status === 'consider'), lab = window.SP && SP.label ? SP.label(p) : '', srt = window.SP && SP.short ? SP.short(p) : p.kind, yr = dk && mineL && p.own, pc = nw || phone /* r124: a phone shows names, not photo tiles, over the figure */ ? null : picOf(p), fitsW = t => t && t.length * 7 + 38 + (pc ? 44 : 0) <= avail;
       const tb = !nw && !p.own && (pn ? (pn.missing || []).some(m => m && m.item && m.item.kind === p.kind) : isMe() && items.some(x => x.own)) ? ' · to buy' : '', name = [nw ? dc.name : '', nw ? dc.short : '', yr && lab ? 'Your ' + low1(lab) : '', yr ? 'Your ' + srt : '', tb && lab ? lab + tb : '', tb ? up(srt) + tb : '', lab].filter(fitsW)[0] || up(srt), why = wrap(nw ? dc.tag || 'A kind of ' + dk.sort.one + '. Not from a shop yet.' : pn && pn.why ? pn.why[slot(p)] : '', pc ? 7 : 0), hh = Math.max(24 + why.length * 15, pc ? 40 : 0), pw = pc ? Math.min(46, hh - 8) : 0;
-      const sl = slot(p), dpress = nw && dk.mode === 'card' && !dc.product, press = ((can || mxC) && VSLOT.test(sl)) || dpress, on = dpress ? !!dk.close : !!(pk && pk.slot === sl);
-      return { ax: a.x * r.width, ay: a.y * r.height, name, why, hh, sl, press, on, nw, full: p.name, pc, pw, wd: Math.min(avail, Math.round(Math.max.apply(null, [name.length * 7 + (press ? 16 : 0)].concat(why.map(l => l.length * 6.1))) + 22 + (pw ? pw + 2 : 0))), y: a.y * r.height - hh / 2 }; }).filter(Boolean).sort((a, b) => a.ay - b.ay);
+      const paid = paidSay(p); if (paid && why.length < 3) why.push(paid);
+      const card = !!shopOf(p), hh2 = Math.max(24 + why.length * 15, pc ? 40 : 0);
+      const sl = slot(p), dpress = nw && dk.mode === 'card' && !dc.product, press = !card && (((can || mxC) && VSLOT.test(sl)) || dpress), /* a press on a product shows its label, it does not change it */ on = dpress ? !!dk.close : !!(pk && pk.slot === sl);
+      return { ax: a.x * r.width, ay: a.y * r.height, name, why, hh: hh2, sl, press, on, nw, full: p.name, pc, pw, card, wd: Math.min(avail, Math.round(Math.max.apply(null, [name.length * 7 + (press ? 16 : 0)].concat(why.map(l => l.length * 6.1))) + 22 + (pw ? pw + 2 : 0))), y: a.y * r.height - hh2 / 2 }; }).filter(Boolean).sort((a, b) => a.ay - b.ay);
     /* r98: the other choices for one piece open at its label. The label of a piece that was taken away ("No scarf") stays where it was, so that its choices stay */
     const RH = phone ? 40 : 34, DH = phone ? 40 : 30; let onT = pk ? tags.find(t => t.press && !t.nw && t.sl === pk.slot) || null : null;
     if (pk && !onT && pk.geo) { const was0 = pk.pre.items.find(x => slotW(x) === pk.slot), nm = 'No ' + (was0 ? SP.short(was0) : 'piece'); onT = { ax: pk.geo.ax * r.width, ay: pk.geo.ay * r.height, name: nm, why: [], hh: 24, sl: pk.slot, press: true, on: true, nw: false, full: nm, pc: null, pw: 0, wd: Math.min(avail, Math.round(nm.length * 7 + 38)), y: pk.geo.ay * r.height - 12 }; tags.push(onT); tags.sort((a, b) => a.ay - b.ay); }
@@ -1041,12 +1073,16 @@
       onT.rows = rows0.map(rw => Object.assign(rw, { name: clip(rw.full), pc: rw.p ? picOf(rw.p) : null, hex: rw.p && rw.p.colours && rw.p.colours[0] ? rw.p.colours[0].hex || '' : '' }));
       onT.mh = onT.rows.length * RH + DH + 14; }
     if (!tags.length) return '';
+    /* a shop label beside the figure takes 80 px of height; without the room for all of them they go to the list */
+    const cards = tags.filter(t => t.card), room0 = (phone ? 0 : r.height - 22) - (tags.length - cards.length) * 30, beside = !phone && avail >= 220 && cards.length * 86 <= room0 - 60;
+    if (beside) cards.forEach(t => { t.hh = 80; t.wd = Math.min(avail, 260); t.pw = 0; t.why = []; t.wide = true; t.y = t.ay - 40; });
     /* the labels stand in one column: none covers another, and none leaves the picture */
-    const kw = wallL ? wallL.W / Math.max(1, r.width) : 1, top0 = wallL && tx < (wallL.x + wallL.wd) / kw ? wallL.y / kw + 2 : -1e9, foot = (phone ? freeH(canvas.getBoundingClientRect(), 3) / K : r.height) - (phone ? 10 : 22);
+    const kw = wallL ? wallL.W / Math.max(1, r.width) : 1, top0 = wallL && tx < (wallL.x + wallL.wd) / kw ? wallL.y / kw + 2 : -1e9; let foot = (phone ? freeH(canvas.getBoundingClientRect(), 3) / K : r.height) - (phone ? 10 : 22);
+    if (beside && !$('figtool').hidden) foot = Math.min(foot, $('figtool').getBoundingClientRect().top / K - 6); // a shop label is high: it stays above the figure's buttons
     /* when the labels with their reasons are taller than the room under the big word, the labels carry the names only: the reasons are in the panel */
     const room = foot - Math.max(top0, 40), tall = () => tags.reduce((n, t) => n + t.hh + 6, 0);
-    if (tall() > room) { tags.forEach(t => { t.why = []; t.hh = t.pc ? 40 : 24; t.pw = t.pc ? 32 : 0; t.wd = Math.min(avail, Math.round(t.name.length * 7 + (t.press ? 16 : 0) + 22 + (t.pw ? t.pw + 2 : 0))); t.y = t.ay - t.hh / 2; });
-      if (tall() > room) tags.forEach(t => { t.hh = 24; t.pw = 0; t.wd = Math.min(avail, Math.round(t.name.length * 7 + (t.press ? 16 : 0) + 22)); t.y = t.ay - 12; }); }
+    if (tall() > room) { tags.filter(t => !t.wide).forEach(t => { t.why = paidSay(items.find(p => slot(p) === t.sl) || {}) && t.why.length === 1 ? t.why : []; t.hh = t.pc ? 40 : 24; t.pw = t.pc ? 32 : 0; t.wd = Math.min(avail, Math.round(t.name.length * 7 + (t.press ? 16 : 0) + 22 + (t.pw ? t.pw + 2 : 0))); t.y = t.ay - t.hh / 2; });
+      if (tall() > room) tags.filter(t => !t.wide).forEach(t => { t.why = []; t.hh = 24; t.pw = 0; t.wd = Math.min(avail, Math.round(t.name.length * 7 + (t.press ? 16 : 0) + 22)); t.y = t.ay - 12; }); }
     /* the open list needs its room: when the labels and the list are taller than the picture, the other labels wait until the list is closed */
     let edge = top0; tags.forEach(t => { t.y = Math.max(t.y, edge + 6); edge = t.y + t.hh; }); edge = foot; for (let i = tags.length - 1; i >= 0; i--) { const t = tags[i]; t.y = Math.min(t.y, edge - t.hh); edge = t.y - 6; }
     /* r107: the labels stand where they stand with no list open, with the same reasons and photos. The list opens over them:
@@ -1063,6 +1099,7 @@
         svgEl('line', { x1: f1(x0 + 10), y1: f1(yd), x2: f1(x0 + w - 10), y2: f1(yd), class: 'pmd' }) +
         '<g class="pm done" data-pickdone tabindex="0" role="button" aria-label="Done">' + svgEl('rect', { x: f1(x0 + 4), y: f1(yd + 3), width: w - 8, height: DH - 2, rx: 6, class: 'pmbg' }) + svgEl('text', { x: f1(x0 + w / 2), y: f1(yd + 3 + (DH - 2) / 2 + 4.2), class: 'tx', 'text-anchor': 'middle', style: 'font-size:12px;font-weight:600' }, 'Done') + '</g></g>'; };
     return tags.map((t, i) => { const cy = t.y + t.hh / 2, X = t.x != null ? t.x : tx;
+      if (t.wide) { tagAt[t.sl] = { x: X, y: t.y, w: t.wd }; /* the words are in #tags: here are the line to the piece and the place for the pointer */ return '<g class="wl pr' + (an ? ' pop' : '') + (t.dim ? ' dim' : '') + '" data-sl="' + t.sl + '" style="--d:' + (0.5 + i * 0.08) + 's">' + svgEl('line', { x1: f1(t.ax), y1: f1(t.ay), x2: f1(X), y2: f1(cy), class: 'mk' }) + svgEl('circle', { cx: f1(t.ax), cy: f1(t.ay), r: 2.4, class: 'wdot' }) + svgEl('rect', { x: f1(X), y: f1(t.y), width: t.wd, height: t.hh, rx: 7, fill: 'transparent' }) + '</g>'; }
       const gx = X + t.wd - 15, gy = t.y + (t.why.length ? 12 : t.hh / 2), glyph = !t.press ? '' : mxC && !t.nw ? '<g transform="translate(' + f1(gx - 5.5) + ' ' + f1(gy - 5.1) + ') scale(0.85)">' + svgEl('path', { d: 'M1.8 3.7h8.4M8.3 1.8l1.9 1.9-1.9 1.9M10.2 8.3H1.8M3.7 6.4 1.8 8.3l1.9 1.9', class: 'wg sw' }) + '</g>' : t.on ? svgEl('path', { d: 'M' + f1(gx - 3.5) + ' ' + f1(gy + 1.5) + 'l3.5 -3.5l3.5 3.5', class: 'wg' }) : svgEl('path', { d: 'M' + f1(gx - 3.5) + ' ' + f1(gy - 1.5) + 'l3.5 3.5l3.5 -3.5', class: 'wg' });
       return (t.rows ? svgEl('rect', { x: f1(X), y: f1(t.y), width: t.wd, height: f1(t.hh + t.mh), rx: 9, class: 'pmall' }) : '') + '<g class="wl' + (an ? ' pop' : '') + (t.on ? ' on' : '') + (t.rows ? ' op' : '') + (t.nw ? ' nw' : '') + (t.dim ? ' dim' : '') + '" data-sl="' + t.sl + '"' + (t.press ? ' data-wl="' + t.sl + '" tabindex="0" role="button" aria-pressed="' + t.on + '" aria-label="' + esc(t.full || t.name) + '. ' + (mxC && !t.nw ? 'Put the next piece on' : t.on ? 'Close the other choices' : 'Show other choices') + '"' : '') + ' style="--d:' + (0.5 + i * 0.08) + 's">' + svgEl('line', { x1: f1(t.ax), y1: f1(t.ay), x2: f1(X), y2: f1(cy), class: 'mk' }) + svgEl('circle', { cx: f1(t.ax), cy: f1(t.ay), r: 2.4, class: 'wdot' }) + (phone && t.press && !t.rows && t.hh < 38 ? svgEl('rect', { x: f1(X - 4), y: f1(t.y - 3), width: t.wd + 8, height: t.hh + 6, fill: 'transparent' }) : '') + svgEl('rect', { x: f1(X), y: f1(t.y), width: t.wd, height: t.hh, rx: 7, fill: '#fff' }) +
         (t.pw ? '<image class="wpic" href="' + t.pc.url + '" x="' + f1(X + 5) + '" y="' + f1(t.y + 4) + '" width="' + t.pw + '" height="' + t.pw + '" preserveAspectRatio="xMidYMid meet"/>' : '') +
@@ -1634,7 +1671,7 @@
     /* r72: the verdict is a way to Colour. A press opens Colour with this colour as colour A (not while an item is being added) */
     if (rd) h += (state.draft ? '<p class="vline">' : '<button class="vline vgo" data-seecol="' + esc(p.colours[0].hex) + '" data-seename="' + esc(p.colours[0].n) + '" title="See this colour next to the skin">') + '<span class="verdict ' + rd.v + '">' + VMARK[rd.v] + '<span><b>' + S.VERDICT[rd.v] + '.</b>' + (rd.v === 'yes' ? '' : ' ' + esc(rd.reason) + '.') + '</span></span>' + (state.draft ? '</p>' : VGO + '</button>');
     if (pr.me && p.status === 'consider') h += '<div class="kv"><span class="lab">Status</span><span class="seg" role="group" aria-label="Status of this item">' + [['consider', 'On my wish list'], ['view', 'I bought it']].map(s => '<button data-status="' + s[0] + '" aria-pressed="' + (p.status === s[0]) + '">' + s[1] + '</button>').join('') + '</span></div>';
-    { const by = pr.me && p.status === 'consider' && state.me.buy ? state.me.buy[p.id] : null; if (by) h += '<p class="note buyline">' + esc(by.cost + (by.seen ? ' on ' + dayShort(by.seen) : '') + (by.size ? ' · start with size ' + by.size : '') + '. Check the price at the shop.') + '</p><div class="acts-row"><a class="btn" href="' + esc(by.url) + '" target="_blank" rel="noopener noreferrer">Open ' + esc(by.host) + IC.out + '</a></div>' + (by.paid ? '<p class="note">This link is paid: someone gets money when you buy.</p>' : ''); }
+    { const by = pr.me && p.status === 'consider' && state.me.buy ? state.me.buy[p.id] : null; if (by) h += '<p class="note buyline">' + esc(by.cost + (by.seen ? ' on ' + dayShort(by.seen) : '') + (by.size ? ' · start with size ' + by.size : '') + '. Check the price at the shop.') + '</p><div class="acts-row"><a class="btn" href="' + esc(by.url) + '" target="_blank" rel="noopener noreferrer">' + esc(window.GFShop.viaGoogle(by.url) ? window.GFShop.linkSay(by) : 'Open ' + by.host) + IC.out + '</a></div>' + (by.paid ? '<p class="note">This link is paid: someone gets money when you buy.</p>' : ''); }
     if (p.status === 'consider') h += '<p class="say" style="font-size:calc(var(--k, 1) * 15px);margin-top:calc(var(--k, 1) * 12px)">' + esc(S.buyWords(p, list)) + '</p>';
     /* r77: shoes, a coat or a bag on an outfit need no second list: the pictures above show what the figure wears */
     if (over && (state.draft ? baseOutfit() : wearNow().filter(x => x.id !== p.id)).length) { const cb = claudeBox('p:' + p.id, p.status === 'consider' ? 'Ask Claude what I can wear it with' : 'Ask Claude how to wear it'), a0 = (!state.draft && wearNow().length > 1 ? '<button class="btn" data-takeoff="' + esc(p.id) + '">Take off</button>' : '') + (p.status === 'consider' ? '<button class="btn" data-brief="' + esc(p.id) + '">Copy a shopping request for Claude</button>' : ''); return h + (cb || a0 ? '<div class="pacts">' + cb + a0 + '</div>' : '') + '</div>'; }
@@ -2927,7 +2964,7 @@
     if (window.GoFigureAI) { window.GoFigureAI.forget(); try { delete window.claude; } catch (e) {} cap.sample = null; cap.none = true; const ab = $('aibtn'); if (ab) { ab.textContent = 'Connect AI'; ab.setAttribute('aria-label', 'Connect AI: ChatGPT, Gemini, Muse and others'); } }
     askLeave(); state.asklog = []; state.askFail = '';
     [LS, LS_OLD, LS_CUT, LS_TODAY, LS_LATER, LS_ASKED, LS_DEMO, LS_SENT, LS_SWIPE].forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
-    if (window.GoFigureFace) window.GoFigureFace.forget(); Object.keys(cuts).forEach(k => delete cuts[k]); window.GFStore.clear(); try { sessionStorage.removeItem('styler-booth-img'); } catch (e) {} window.GFWear.reset(); window.GFAgents.forget(); try { localStorage.removeItem('wearabouts-backup-at'); localStorage.removeItem('wearabouts-shopcode'); } catch (e) {} sentLog = []; dirty = false; clearTimeout(saveTimer); wiped = true;
+    if (window.GoFigureFace) window.GoFigureFace.forget(); Object.keys(cuts).forEach(k => delete cuts[k]); window.GFStore.clear(); try { sessionStorage.removeItem('styler-booth-img'); } catch (e) {} window.GFWear.reset(); window.GFAgents.forget(); try { localStorage.removeItem('wearabouts-backup-at'); localStorage.removeItem('wearabouts-shopcode'); localStorage.removeItem('wearabouts-beta'); localStorage.removeItem('wearabouts-labels'); } catch (e) {} lblAll = false; document.body.classList.remove('lbls'); sentLog = []; dirty = false; clearTimeout(saveTimer); wiped = true;
     ['look', 'clooks', 'style', 'sel', 'cloth', 'logSel', 'deck', 'dial', 'partner', 'today', 'later', 'wearOf', 'wearX'].forEach(k => { if (state[k] && typeof state[k] === 'object') delete state[k].me; });
     state.yest = null; state.dayDone = false; state.cityAsk = null; state.draft = null; state.photo = null; state.body = state.hw = null; state.lookwant = ''; state.askmsg = '';
     applySaved({ v: 3, units: state.units, me: {} }); wiped = true;
@@ -3566,16 +3603,16 @@
   function endPreview() { if (preview == null || !stage) return; preview = null; tryCover(null); const c = clothNow(); tween('upA', c.a.hex, 280); tween('upB', (c.b || c.a).hex, 280); }
   const hoverW = ev => { const el = ev.target.closest && ev.target.closest('#atlas [data-w]'); if (el && $('cap')) { $('cap').innerHTML = capHTML(el.dataset.w); if (ev.type === 'pointerover' && ev.pointerType === 'mouse' && S.W[el.dataset.w]) previewCloth(S.W[el.dataset.w].hex, el.dataset.w); } };
   document.addEventListener('pointerover', hoverW); document.addEventListener('focusin', hoverW);
-  { let hik = '', hikT = 0, hikMute = '', hikMuteAt = 0; const B = document.body, hikSet = k => { clearTimeout(hikT); if (k === hik) return; if (!k) { hikT = setTimeout(() => { hik = ''; B.removeAttribute('data-hik'); }, 140); return; } hik = k; B.setAttribute('data-hik', k); };
-    document.addEventListener('pointerover', ev => { const t = ev.target.closest && (ev.target.closest('.okit [data-k]') || (hik || $('lookbox') ? ev.target.closest('#marks .wl[data-sl]') : null)); if (t) { const k = t.getAttribute('data-k') || t.getAttribute('data-sl'); if (k === hikMute) return; hikMute = ''; if ($('lookbox') && document.querySelector('.okit')) hikSet(k); } else { if (performance.now() - hikMuteAt > 500) hikMute = '';   /* the row is drawn again after the press: for a moment the pointer is on nothing */ if (hik) hikSet(''); } }, { passive: true });
-    document.addEventListener('click', ev => { const r = ev.target.closest && ev.target.closest('.pair[data-k], .bp[data-k]'); if (!r) return; hikMute = r.getAttribute('data-k') || ''; hikMuteAt = performance.now(); clearTimeout(hikT); hik = ''; B.removeAttribute('data-hik'); }, true);   /* r145 */
+  { let hik = '', hikT = 0, hikMute = '', hikMuteAt = 0; const B = document.body, hikSet = k => { clearTimeout(hikT); if (k === hik) { tagHik = k; return tagsShow(); } if (!k) { hikT = setTimeout(() => { hik = ''; B.removeAttribute('data-hik'); tagHik = ''; tagsShow(); }, 140); return; } hik = k; B.setAttribute('data-hik', k); tagHik = k; tagsShow(); };
+    document.addEventListener('pointerover', ev => { const t = ev.target.closest && (ev.target.closest('.okit [data-k]') || (hik || $('lookbox') ? ev.target.closest('#marks .wl[data-sl], #tags .tg') : null)); if (t) { const k = t.getAttribute('data-k') || t.getAttribute('data-sl'); if (k === hikMute) return; hikMute = ''; if ($('lookbox') && document.querySelector('.okit')) hikSet(k); } else { if (performance.now() - hikMuteAt > 500) hikMute = '';   /* the row is drawn again after the press: for a moment the pointer is on nothing */ if (hik) hikSet(''); } }, { passive: true });
+    document.addEventListener('click', ev => { const r = ev.target.closest && ev.target.closest('.pair[data-k], .bp[data-k]'); if (!r) return; hikMute = r.getAttribute('data-k') || ''; hikMuteAt = performance.now(); clearTimeout(hikT); hik = ''; B.removeAttribute('data-hik'); tagHik = ''; tagsShow(); }, true);   /* r145 */
     document.addEventListener('pointerleave', () => { if (hik) hikSet(''); });
     /* r115: the pointer on a piece of the figure names that piece (its label shows, its picture on the board and its row light). The name stays a moment after the pointer leaves, so that the label can be reached */
-    let figT = 0, figW = 0, figDown = null; const figOff = () => { clearTimeout(figT); figT = setTimeout(() => { if (hik && !document.querySelector('#marks .wl:hover, .okit [data-k]:hover')) hikSet(''); }, 420); };
+    let figT = 0, figW = 0, figDown = null; const figOff = () => { clearTimeout(figT); figT = setTimeout(() => { if (hik && !document.querySelector('#marks .wl:hover, .okit [data-k]:hover, #tags .tg:hover')) hikSet(''); }, 420); };
     canvas.addEventListener('pointermove', ev => { if (ev.pointerType !== 'mouse' || ev.buttons) return; const k = pieceAt(ev); canvas.classList.toggle('onpiece', !!(k && marks.querySelector('[data-wl="' + k + '"]'))); /* another piece under the pointer takes the name only when the pointer rests on it: on the way from a piece to its label the pointer crosses other pieces */ clearTimeout(figW); if (k) { clearTimeout(figT); if (hik && k !== hik) figW = setTimeout(() => hikSet(k), 150); else hikSet(k); } else if (hik && document.body.classList.contains('calm')) figOff(); }, { passive: true });
     canvas.addEventListener('pointerleave', () => { clearTimeout(figW); canvas.classList.remove('onpiece'); if (hik && document.body.classList.contains('calm')) figOff(); });
     canvas.addEventListener('pointerdown', ev => { figDown = { x: ev.clientX, y: ev.clientY, pt: ev.pointerType }; });
-    canvas.addEventListener('click', ev => { if (state.pick || !figDown || Math.hypot(ev.clientX - figDown.x, ev.clientY - figDown.y) > 5) return; const k = pieceAt(ev, figDown.pt !== 'mouse'), g = k && marks.querySelector('[data-wl="' + k + '"]'); if (g) { ev.figOpened = true; if (document.body.classList.contains('quiet')) tapShow(k); wlPress(g, false); } }); }
+    canvas.addEventListener('click', ev => { if (state.pick || !figDown || Math.hypot(ev.clientX - figDown.x, ev.clientY - figDown.y) > 5) return; const k = pieceAt(ev, figDown.pt !== 'mouse'), g = k && marks.querySelector('[data-wl="' + k + '"]'); tagPick(k === tagOpen && figDown.pt !== 'mouse' ? '' : k); if (g) { ev.figOpened = true; if (document.body.classList.contains('quiet')) tapShow(k); wlPress(g, false); } }); }
   /* touch: slide a finger across the atlas and the cloth follows it, as swatches are fanned under a chin. Lift to keep the colour */
   let scrub = null;
   const scrubAt = ev => { const hit = document.elementFromPoint(ev.clientX, ev.clientY), el = hit && hit.closest && hit.closest('#atlas [data-w]'); if (!el || el === scrub.el) return; if (scrub.el) scrub.el.classList.remove('scrub'); scrub.el = el; el.classList.add('scrub'); const n = el.dataset.w; if ($('cap')) $('cap').innerHTML = capHTML(n); if (S.W[n]) previewCloth(S.W[n].hex, n); };
@@ -3708,7 +3745,7 @@
   const TOOLV = [['Front', 0], ['Side', Math.PI / 2], ['Back', Math.PI]];
   function toolSync() { const t = $('figtool'); if (!t) return; const sex = sexNow(), can = state.act >= 2 && !!stage;
     t.hidden = !!demo; t.querySelectorAll('[data-sex]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.sex === sex)));
-    $('figview').hidden = !can; const sp = t.querySelector('[data-spin]'); sp.setAttribute('aria-pressed', String(!!turn.auto)); sp.setAttribute('aria-label', turn.auto ? 'Stop turning' : 'Turn the figure around, 360 degrees'); toolAngle(); }
+    $('figview').hidden = !can; $('figlbl').hidden = !can || state.act !== 3; const sp = t.querySelector('[data-spin]'); sp.setAttribute('aria-pressed', String(!!turn.auto)); sp.setAttribute('aria-label', turn.auto ? 'Stop turning' : 'Turn the figure around, 360 degrees'); toolAngle(); }
   function toolAngle() { const a = turn.goal != null ? turn.goal : turn.a; document.querySelectorAll('#figview [data-view]').forEach((b, i) => { const on = !turn.auto && Math.abs(Math.sin((a - TOOLV[i][1]) / 2)) < 0.12; if (b.getAttribute('aria-pressed') !== String(on)) b.setAttribute('aria-pressed', String(on)); }); }
   function setSex(x) {
     x = x === 'm' ? 'm' : 'w'; if (sexNow() === x) return;
@@ -3719,13 +3756,15 @@
     state.style.me = null; delete state.look.me; delete state.clooks.me; if (state.wear) delete state.wear.me; if (state.deck) delete state.deck.me; tailorClaude = null; state.pick = null;
     persist(true); applyStage(); renderTop(); renderPlate(false); renderMarks(true); renderCover(true); if (state.start) startDraw(); toolSync();
   }
-  document.addEventListener('click', ev => { const t = ev.target.closest && ev.target.closest('[data-sex],[data-view],[data-spin]'); if (!t) return; ev.stopPropagation();
+  document.addEventListener('click', ev => { const t = ev.target.closest && ev.target.closest('[data-sex],[data-view],[data-spin],[data-labels]'); if (!t) return; ev.stopPropagation();
+    if ('labels' in t.dataset) { lblAll = !lblAll; window.GFShop.labels.write(store(), lblAll); tagOpen = ''; document.body.classList.toggle('lbls', lblAll); t.setAttribute('aria-pressed', String(lblAll)); tagsSync(); return; }
     if (t.dataset.sex) { const inSheet = !!t.closest('#sheet'); setSex(t.dataset.sex); const f = document.querySelector((inSheet ? '#sheet' : '#figtool') + ' [data-sex="' + t.dataset.sex + '"]'); if (f) f.focus(); } else if (t.dataset.view) turnGo(+t.dataset.view); else turnSpin(!turn.auto); }, true);
   document.addEventListener('visibilitychange', () => { if (document.hidden && turn.auto) turnSpin(false); });
   const turnLetGo = ev => { probe.classList.remove('down'); if (turn.held && (!ev || turn.held.id === ev.pointerId)) { turn.held = null; document.body.classList.remove('grabbing'); turnKick(); } };
   canvas.addEventListener('pointerup', turnLetGo); canvas.addEventListener('pointerleave', ev => { if (!turn.held) probeOff(); }); canvas.addEventListener('pointercancel', ev => { probeOff(); turnLetGo(ev); });
   const wlPress = (g, key) => { const sl = g.dataset.wl, dkn = deckNow(); if (dkn && dkn.mode === 'card') deckClose(dkn); else pickStart(sl); if (key) { const again = marks.querySelector('[data-wl="' + sl + '"]'); if (again) { try { again.focus({ preventScroll: true }); } catch (e) {} } } };
-  marks.addEventListener('click', ev => { const g = ev.target.closest && ev.target.closest('[data-wl]'); if (g) { if (document.body.classList.contains('quiet')) tapShow(g.dataset.wl); wlPress(g, false); } });
+  document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && tagOpen) tagPick(''); });
+  marks.addEventListener('click', ev => { const t = ev.target.closest && ev.target.closest('.wl[data-sl]:not([data-wl])'); if (t) tagPick(t.dataset.sl); const g = ev.target.closest && ev.target.closest('[data-wl]'); if (g) { if (document.body.classList.contains('quiet')) tapShow(g.dataset.wl); wlPress(g, false); } });
   marks.addEventListener('keydown', ev => { const pm = ev.target.closest && ev.target.closest('.pm'), k = ev.key; if (!pm) return; const foc = q => { const e = q && marks.querySelector(q); if (e) { try { e.focus({ preventScroll: true }); } catch (x) {} } };
     if (k === 'Enter' || k === ' ') { ev.preventDefault(); ev.stopPropagation(); const d = pm.dataset; if (d.pickdone != null) { const sl = state.pick && state.pick.slot; pickEnd(); foc(sl && '[data-wl="' + sl + '"]'); } else { pickChoose(+d.pick); foc('[data-pick="' + d.pick + '"]'); } }
     else if (k === 'ArrowDown' || k === 'ArrowUp') { ev.preventDefault(); ev.stopPropagation(); const all = [].slice.call(marks.querySelectorAll('.pm')), n = all[(all.indexOf(pm) + (k === 'ArrowDown' ? 1 : -1) + all.length) % all.length]; if (n) { try { n.focus({ preventScroll: true }); } catch (x) {} } } });

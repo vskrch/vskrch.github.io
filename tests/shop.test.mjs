@@ -83,6 +83,9 @@ test('the website shops: no measurements, photo or notes leave, and the words be
   assert.deepEqual(Object.keys(o).sort(), ['budget', 'closet', 'country', 'figure', 'liked', 'nots', 'place', 'refused', 'shops', 'sizes', 'styles', 'want']); assert.equal(o.closet.length, 80); assert.deepEqual(Object.keys(o.closet[0]), ['id', 'name', 'hex']); assert.equal(o.closet[0].name.length, 50);
   for (const w of ['your words', 'these boxes', 'women’s ranges', 'your style', 'do not wear', 'names and colours of your clothes', 'liked or refused', 'NVIDIA, which may keep them', 'Shopify', 'No name, measurements, photo or notes', 'write nothing private', 'Zara or H&M', 'private test']) assert.ok(G.SITE.includes(w), w);
   assert.doesNotMatch(G.SITE, /Vercel|Meta|Muse|learned|your colour|hair|eyes|skin/);
+  assert.equal(G.siteSays(false, false), G.SITE);
+  const beta = G.siteSays(true, true); assert.ok(beta.startsWith('A beta test, for testing only. ')); for (const w of ['NVIDIA, which may keep them and use them to improve its products', 'Shopify and to Serper, which asks Google', 'No name, measurements, photo or notes']) assert.ok(beta.includes(w), w); assert.doesNotMatch(beta, /Zara|private test/);
+  assert.ok(G.siteSays(true, false).includes('Zara or H&M') && !G.siteSays(true, false).includes('Serper'));
 });
 test('the questions of the website’s search: the facts, never measurements or notes, and shop text stays data', () => {
   const p = { want: 'dinner in Ottawa', shops: 'shop-a.com', place: 'Canada', figure: 'm', measures: { height: 171 }, photo: true, learned: 'NOTE', closet: [{ id: '1', name: 'Black jeans', hex: '#111111' }], refused: ['Red hat'], liked: ['Blue coat'] };
@@ -132,4 +135,94 @@ test('a broken % in an address does not end the comparison of products', () => {
 test('the page of a shop does not change the money of a price', () => {
   const p = { price: 249, cur: 'CAD' }; assert.equal(G.priceFits(p, { price: 199, cur: 'CAD' }), true); assert.equal(G.priceFits(p, { price: 182, cur: 'USD' }), false); assert.equal(G.priceFits(p, { price: 182, cur: '' }), false); assert.equal(G.priceFits(p, { price: 0, cur: 'CAD' }), false);
   assert.equal(G.priceFits({ price: 0, cur: '' }, { price: 182, cur: 'USD' }), true); assert.equal(G.priceFits({ price: 249, cur: '' }, { price: 182, cur: 'USD' }), true);
+});
+
+const GL = 'https://www.google.com/search?ibp=oshop&q=levis&prds=catalogid:7253392727263430812,headlineOfferDocid:1&gl=in&udm=28';
+test('Google’s product link: taken only where the server gave it, kept whole, and one product is told from another', () => {
+  assert.equal(G.link(GL), null); assert.equal(G.link(GL, true).url, GL); assert.equal(G.link(GL + '&utm_source=a&srsltid=b', true).url, GL); assert.ok(G.link(GL + '&x=' + 'a'.repeat(700), true)); assert.equal(G.link('https://shop-a.com/p?x=' + 'a'.repeat(700), true), null);
+  assert.equal(G.same(GL, GL.replace('q=levis', 'q=jeans')), true); assert.equal(G.same(GL, GL.replace('7253392727263430812', '111')), false); assert.equal(G.same(GL, 'https://www.google.com/search?q=1'), false);
+  assert.equal(G.linkSay({ url: GL, shop: 'Flipkart', host: 'google.com' }), 'Open at Flipkart, through Google'); assert.equal(G.linkSay({ url: 'https://shop-a.com/p/1', host: 'shop-a.com' }), 'Buy at shop-a.com');
+});
+test('Google’s shopping results: the money of the words, no link no product', () => {
+  const read = (price, land) => { const [x] = G.serper({ shopping: [{ title: 'Jeans', source: 'Flipkart', link: GL, price }] }, land); return [x.price, x.cur]; };
+  for (const [words, land, want] of [['₹1,859', 'IN', [1859, 'INR']], ['₹1,49,999.50', '', [149999.5, 'INR']], ['CA$79.00', '', [79, 'CAD']], ['$79.99', 'CA', [79.99, 'CAD']], ['$12', 'US', [12, 'USD']], ['£5', '', [5, 'GBP']], ['€49.99', '', [49.99, 'EUR']], ['1.299,00 €', 'DE', [1299, 'EUR']],
+    ['$12', '', [0, '']], ['$12', 'AU', [0, '']], ['A$12', 'AU', [0, '']], ['Rs. 12', 'IN', [0, '']], ['$20/mo', 'US', [0, '']], [undefined, 'IN', [0, '']]]) assert.deepEqual(read(words, land), want, `${words} ${land}`);
+  const got = G.serper({ shopping: [{ title: 'No link', source: 'A', price: '₹1' }, { title: 'Jeans', source: 'Flipkart', link: GL, imageUrl: 'https://encrypted-tbn1.gstatic.com/shopping?q=tbn:1' }, { title: 'Direct', link: 'https://www.shop-a.com/p/1?utm_source=g' }, { link: GL }, { title: 'No shop', link: GL }, null] }, 'IN');
+  assert.deepEqual(got.map((x) => [x.name, x.shop, x.img]), [['Jeans', 'Flipkart', 'https://encrypted-tbn1.gstatic.com/shopping?q=tbn:1'], ['Direct', 'shop-a.com', '']]);
+  assert.deepEqual(['ajio.com', 'AJIO.com', 'Ajio', 'https://www.ajio.com', 'ajio.co.in'].map(G.shopKey), Array(5).fill('ajio')); assert.equal(G.shopKey('H&M'), 'hm');
+  for (const junk of [null, {}, { shopping: 'x' }]) assert.deepEqual(G.serper(junk, 'IN'), []);
+});
+test('a discount: only a higher old price, at most 90% off', () => {
+  assert.equal(G.deal(999, 3899), 74); assert.equal(G.deal(10, 100), 90); assert.equal(G.deal(389.9, 3899), 90); for (const [p, w] of [[9, 100], [100, 100], [100, 90], [0, 100], [100, 0], [999, 1000], [100, undefined]]) assert.equal(G.deal(p, w), 0, `${p} ${w}`);
+  const v = (now, list, cur = 'CAD') => G.catalog({ result: { structuredContent: { products: [{ title: 'Coat', variants: [{ url: 'https://shop-a.com/p/1', price: { amount: now, currency: 'CAD' }, ...(list ? { list_price: { amount: list, currency: cur } } : {}) }] }] } } })[0].was;
+  assert.equal(v(2500, 10000), 100); assert.equal(v(2500, 2500), undefined); assert.equal(v(2500, 2000), undefined); assert.equal(v(2500, 10000, 'USD'), undefined); assert.equal(v(2500), undefined);
+});
+test('the shop page’s price replaces the old price’s money or neither', () => {
+  const a = { price: 100, cur: 'CAD', was: 200 }; assert.equal(G.reprice(a, { price: 80, cur: 'USD' }), false); assert.deepEqual(a, { price: 100, cur: 'CAD', was: 200 });
+  assert.equal(G.reprice(a, { price: 80, cur: 'CAD' }), true); assert.deepEqual(a, { price: 80, cur: 'CAD', was: 200 });
+  const b = { price: 100, cur: '', was: 200 }; G.reprice(b, { price: 80, cur: 'USD' }); assert.deepEqual(b, { price: 80, cur: 'USD' });
+});
+/* picks.js with the little of a page that it needs */
+async function picksOf(me) {
+  const { default: vm } = await import('node:vm'), { readFileSync } = await import('node:fs');
+  const w = { GFShop: G, GFWear: { esc: String }, GoFigureApp: { state: { me }, persist() {}, redraw() {}, S: { today: () => '2026-12-31' } }, addEventListener() {}, document: { addEventListener() {} }, setInterval() {}, sessionStorage: { getItem: () => null }, URL, Intl };
+  w.window = w; vm.runInNewContext(readFileSync(new URL('../public/wearabouts/js/picks.js', import.meta.url), 'utf8'), w); return w.GFPicks;
+}
+test('discount, shop and Google’s link: only from the website’s search, kept when saved, and after a sync', async () => {
+  await import('../public/wearabouts/js/merge.js');
+  const me = { pieces: [] }, P = await picksOf(me), x = { name: 'Jeans', kind: 'trousers', url: GL, shop: 'Flipkart', price: 999, was: 3899, currency: 'INR' }, seen = found({ urls: [GL], server: true });
+  for (const f of [null, found({ urls: [GL] }), found({ urls: [], server: true })]) assert.equal(G.clean({ items: [x] }, { shops: '', found: f }).items.length, 0, 'a chat, or an AI of the person, cannot bring Google’s link');
+  assert.ok(!('was' in G.clean({ items: [it({ was: 900 })] }, { shops: '', found: null }).items[0]), 'no old price from a chat');
+  for (const shops of ['', 'Flipkart', 'flipkart.com']) assert.equal(P.take({ items: [x] }, seen, { sites: shops }).ids.length, shops === '' ? 1 : 0, 'there already after the first');
+  assert.equal(G.clean({ items: [x] }, { shops: 'flipkart.com', found: seen }).items.length, 1); assert.equal(G.clean({ items: [x] }, { shops: 'Myntra', found: seen }).left.shop, 1);
+  const [p] = me.picks; assert.deepEqual([p.url, p.was, p.via, p.shop], [GL, 3899, 'google', 'Flipkart']);
+  const synced = JSON.parse(JSON.stringify(P.clean(globalThis.GFMerge({}, { picks: [], updated: 1 }, JSON.parse(JSON.stringify({ picks: me.picks, updated: 2 }))).me.picks)));
+  assert.deepEqual([synced[0].url, synced[0].was, synced[0].via], [GL, 3899, 'google']); assert.deepEqual(JSON.parse(JSON.stringify(P.clean(synced))), synced);
+});
+test('the label on the figure: price, discount, shop and a link in a new tab; an own piece says only what was paid', async () => {
+  const me = { pieces: [{ id: 'own1', status: 'consider', name: 'Coat', colours: [{ hex: '#000000' }] }], buy: { own1: { url: 'https://shop-a.com/p/1', host: 'shop-a.com', shop: 'Shop A', cost: '$50' } }, picks: [{ id: 'qabcde1', name: 'Jeans <x>', kind: 'trousers', url: GL, via: 'google', shop: 'Flipkart', price: 999, was: 3899, cur: 'INR', st: 'new' }] }, P = await picksOf(me);
+  const jeans = P.label({ pick: 'qabcde1' }), html = G.tagHTML('bottom', jeans);
+  assert.match(html, /999.*, was .*3,899, 74% off/); assert.match(html, /<a href="https:\/\/www\.google\.com\/search\?ibp=oshop&amp;q=levis&amp;prds=[^"]+" target="_blank" rel="noopener noreferrer">Open at Flipkart, through Google<\/a>/);
+  const wish = P.label({ id: 'own1' }); assert.deepEqual([wish.cost, wish.say, wish.off], ['$50', 'Open at Shop A', 0]); assert.equal(P.label({ id: 'nothing' }), null); assert.equal(P.label({ pick: 'qzzzzzz' }), null);
+  assert.ok(!G.tagHTML('top', { name: '<img>', cost: '1', url: 'https://a.com/"x', say: '<b>' }).match(/<img>|"x"|<b><\/a>/));
+  assert.equal(G.tagHTML('top', null, 'White shirt', 'Paid 40'), '<div class="tg own" data-sl="top"><b>White shirt</b><span>Paid 40</span></div>'); assert.doesNotMatch(G.tagHTML('top', null, 'White shirt', ''), /<a|<span/);
+});
+test('the switch “Labels”: all labels, or the tapped or pointed one; remembered, and forgotten by Delete everything', async () => {
+  const { readFileSync } = await import('node:fs'), ls = {}, store = { getItem: (k) => ls[k] ?? null, setItem: (k, v) => { ls[k] = v; }, removeItem: (k) => delete ls[k] }, L = G.labels;
+  assert.equal(L.read(store), false); L.write(store, true); assert.equal(L.read(store), true); assert.deepEqual(Object.keys(ls), [L.key]); L.write(store, false); assert.equal(L.read(store), false); assert.deepEqual(ls, {});
+  const none = { getItem() { throw new Error(); }, setItem() { throw new Error(); } }; assert.equal(L.read(none), false); L.write(none, true);
+  assert.deepEqual(['top', 'bottom', 'shoes'].filter((s) => L.shows(s, false, 'bottom', 'shoes')), ['bottom', 'shoes']); assert.equal(L.shows('top', false, '', ''), false); assert.equal(L.shows('top', true, '', ''), true);
+  const app = readFileSync(new URL('../public/wearabouts/js/app.js', import.meta.url), 'utf8'), page = readFileSync(new URL('../public/wearabouts/index.html', import.meta.url), 'utf8');
+  for (const k of [L.key, 'wearabouts-beta']) assert.match(app, new RegExp(`function wipeLocal\\(\\)[\\s\\S]{0,2000}removeItem\\('${k}'\\)`), k);
+  assert.match(page, /<button type="button" data-labels aria-pressed="false">Labels<\/button>/); assert.match(page, /<div id="tags" role="region" aria-label="Labels of the outfit" hidden>/);
+});
+test('a named shop is found by the first words of the name that Google gives, whole words only', () => {
+  const is = (source, named) => G.fromSource(source, G.shops(named));
+  for (const [a, b] of [['ZARA India', 'Zara'], ['ZARA India', 'zara.com'], ['Uniqlo India', 'uniqlo'], ['H&M India', 'hm.com'], ['Amazon CA', 'Amazon'], ['Amazon.in - Seller', 'amazon.in'], ['Tata CLiQ Fashion', 'Tata Cliq'], ['Flipkart', 'Myntra, Flipkart']]) assert.ok(is(a, b), a + ' ' + b);
+  for (const [a, b] of [['Zarafa', 'Zara'], ['Shopsy By Flipkart', 'Flipkart'], ['India', 'Zara'], ['', 'Zara']]) assert.ok(!is(a, b), a + ' ' + b);
+});
+test('men’s and women’s: said in each search, and the other range is left out', () => {
+  assert.equal(G.ranged('leather loafers', 'm'), 'men’s leather loafers'); assert.equal(G.ranged('leather loafers', 'f'), 'women’s leather loafers'); for (const q of ['men’s kurta', "women's boots", 'Ladies hat', 'unisex scarf']) assert.equal(G.ranged(q, 'm'), q);
+  for (const n of ["Women's Chelsea Parka", 'Womens Boots', 'Blazer for Ladies']) { assert.ok(G.otherRange(n, 'm'), n); assert.ok(!G.otherRange(n, 'f'), n); }
+  for (const n of ['Levi’s Men 555 Jeans', 'Mens Kurta']) { assert.ok(G.otherRange(n, 'f'), n); assert.ok(!G.otherRange(n, 'm'), n); }
+  for (const n of ['Wool Scarf', 'Unisex Beanie for Women', 'Hat for Men and Women', 'Mandarin Collar Shirt', 'Garment Bag']) assert.ok(!G.otherRange(n, 'm') && !G.otherRange(n, 'f'), n);
+});
+test('Google: a size and the shop go out of the name, one product in many sizes is one, and an old price is read', () => {
+  const link = 'https://www.google.com/search?ibp=oshop&q=x&prds=catalogid:1', x = (title, more) => ({ title, source: 'Myntra', link, price: '₹2,850', ...more }), [a, b, c, d] = G.serper({ shopping: [x('KRAFT INDIA Men Blazers(40) by Myntra'), x('KRAFT INDIA Men Blazers (42) by Myntra', { originalPrice: '₹5,700' }), x('Shirt by Raymond', { originalPrice: '$90' }), x('Belt', { originalPrice: '₹100' })] }, 'IN');
+  assert.equal(a.name, 'KRAFT INDIA Men Blazers'); assert.equal(G.shelfKey(a), G.shelfKey(b)); assert.equal(b.was, 5700); assert.equal(c.name, 'Shirt by Raymond'); assert.ok(!('was' in a) && !('was' in c) && !('was' in d));
+});
+test('a price far below the others of its search is not believed', () => {
+  assert.equal(G.floor([2850, 2850, 347, 2500, 9789]), 570); assert.equal(G.floor([347, 2850, 0, 2500]), 0, 'too few to compare'); assert.equal(G.floor([]), 0);
+});
+test('a shop named by its address, with a part before the name or with "and", is found', () => {
+  for (const [a, b] of [['H&M', 'www2.hm.com'], ['Puma', 'in.puma.com'], ['MANGO', 'shop.mango.com'], ['Nike', 'store.nike.com'], ['Marks & Spencer', 'marksandspencer.com'], ['Marks & Spencer India', 'marks and spencer'], ['Ajio', 'ajio.co.in'], ['Tata CLiQ', 'tatacliq.com'], ['Zalando', 'zalando.ch'], ['UNIQLO', 'uniqlo.co.jp'], ['Namshi', 'namshi.ae'], ['THE ICONIC', 'theiconic.com.au'], ['snitch.co.in', 'Snitch'], ['Myntra', 'https://www.myntra.com/shirts']]) assert.ok(G.fromSource(a, G.shops(b)), a + ' ' + b);
+  assert.ok(!G.fromSource('India Store', G.shops('in.puma.com'))); assert.ok(!G.fromSource('galaxus.ch', G.shops('zalando.ch')));
+});
+test('the page about privacy names Google for its pictures, and the test of shopping for everybody', async () => {
+  const { readFileSync } = await import('node:fs'), html = readFileSync(new URL('../public/wearabouts/privacy.html', import.meta.url), 'utf8'), row = html.split('<tr>').find((r) => r.includes('<td>Products are shown</td>'));
+  assert.match(row, /Your IP address/); assert.match(row, /it is Google: their pictures come from Google/); assert.doesNotMatch(html, /owner’s private test of shopping/);
+});
+test('euro prices in both ways of writing', () => {
+  const read = (price) => G.serper({ shopping: [{ title: 'Coat', source: 'A', link: 'https://www.google.com/search?ibp=oshop&q=x&prds=catalogid:1', price }] }, 'DE')[0].price;
+  for (const [a, b] of [['€1.299', 1299], ['1.299,50 €', 1299.5], ['129,5 €', 129.5], ['€129.95', 129.95], ['€1,299.00', 1299], ['89 €', 89]]) assert.equal(read(a), b, a);
 });
