@@ -236,7 +236,13 @@ async function find(req, env, ledger, here) {
   const question = (text, good, step, most) => nim(env, text, good, { list: ladder(env, models, t), until, step, most, again: ms.again ?? 2000 });
   try {
     const wanted = (d) => (Array.isArray(d?.searches) ? d.searches : []).map((x) => ({ q: s(x?.q, 80), kind: G.KINDS.includes(x?.kind) ? x.kind : '', max: typeof x?.max === 'number' && x.max > 0 && x.max < 1e7 ? x.max : 0 })).filter((x) => x.q && x.kind).slice(0, 7);
-    const plan = await question(G.planAsk(p), (d) => wanted(d).length > 0, ms.step1 ?? 10000, ms.most1 ?? 60000), searches = wanted(plan.d).map((x) => ({ ...x, q: G.ranged(x.q, p.figure) }));
+    const plan = await question(G.planAsk(p), (d) => d?.notWorn === true || wanted(d).length > 0, ms.step1 ?? 10000, ms.most1 ?? 60000);
+    /* the words of the planner are checked here: a search for something plainly not worn is dropped, unknown words pass. notWorn refuses only when none is left */
+    const searches = wanted(plan.d).filter((x) => !G.notWornProduct(x.q)).map((x) => ({ ...x, q: G.ranged(x.q, p.figure) }));
+    if (!searches.length) {
+      console.log('find', 'ok', plan.model, 'none', 0, 0, Date.now() - began);
+      return { ...chosen({ items: [], outfits: [], note: 'This search is only for clothes, shoes and accessories.' }, []), urls: [], sites: [], hints: '', searched: 0 };
+    }
     const googled = serperUp(env, t) ? googleAsks(searches, w) : [];
     const [shopify, others] = await Promise.all([Promise.allSettled(searches.map((x) => look(env, x, country, w.names.length ? [] : w.domains, until))), Promise.allSettled(googled.map((g) => google(env, g.q, country, until, t)))]);
     const found = [], figure = p.figure; let searched = 0;
@@ -248,7 +254,7 @@ async function find(req, env, ledger, here) {
       const fit = got.map((l) => l.filter((p) => !(MONEY[country] && p.cur && p.cur !== MONEY[country]) && !(p.google && x.max && p.cur && p.cur === MONEY[country] && p.price > x.max) && (!named.length || fromNamed(p, w))));
       const low = G.floor(fit.flat().map((p) => p.price)), lists = fit.map((l) => l.filter((p) => !p.price || p.price >= low));
       // in turn from each list, so that no shop is left out for its place: 10 at most for one search
-      for (let k = 0, n = 0; n < 10 && lists.some((l) => k < l.length); k++) for (const l of lists) { const p = l[k]; if (p && n < 10 && !G.otherRange(p.name, figure) && !found.some((y) => G.same(p.url, y.url) || G.shelfKey(p) === G.shelfKey(y))) { found.push({ ...p, search }); n++; } }
+      for (let k = 0, n = 0; n < 10 && lists.some((l) => k < l.length); k++) for (const l of lists) { const p = l[k]; if (p && n < 10 && !G.notWornProduct(p.name) && !G.otherRange(p.name, figure) && !found.some((y) => G.same(p.url, y.url) || G.shelfKey(p) === G.shelfKey(y))) { found.push({ ...p, search }); n++; } }
     });
     const missing = named.filter((n) => !found.some((x) => fromNamed(x, G.shops(n))));
     const pick = found.length ? await question(G.pickAsk(p, found), (d) => Array.isArray(d?.items), ms.step2 ?? 15000, ms.most2 ?? 105000).catch(() => null) : null, plain = found.length > 0 && !pick;
@@ -268,7 +274,7 @@ function chosen(d, found) {
   const G = globalThis.GFShop, place = new Map(), taken = new Set(), items = [], pics = [];
   const words = (v, n) => G.txt(typeof v === 'string' ? v.replace(/(https?:\/\/|www\.)\S*/gi, '') : '', n); // no address in free text either
   (Array.isArray(d.items) ? d.items : []).slice(0, 30).forEach((x, i) => {
-    const n = Number(x?.n), f = Number.isInteger(n) ? found[n - 1] : null; if (!f || taken.has(n) || items.length >= 9) return; taken.add(n); place.set(i, items.length);
+    const n = Number(x?.n), f = Number.isInteger(n) ? found[n - 1] : null; if (!f || taken.has(n) || items.length >= 9 || G.notWornProduct(f.name)) return; taken.add(n); place.set(i, items.length);
     items.push({ name: f.name, kind: G.KINDS.includes(x.kind) ? x.kind : f.kind, url: f.url, shop: f.shop, price: f.price, currency: f.cur, ...(G.deal(f.price, f.was) ? { was: f.was } : {}), image: f.img, size: f.sizes.includes(x.size) ? x.size : '', colour: words(x.colour, 7), length: words(x.length, 10), sleeve: words(x.sleeve, 10), neck: words(x.neck, 10), cloth: words(x.cloth, 40), why: words(x.why, 160) });
     if (f.img) pics.push({ img: f.img, page: f.url });
   });

@@ -84,6 +84,15 @@
   state.who = 'me';
   /* the photo of an owned garment: your own photos are kept in this browser; the photos of the example closet are part of the page */
   const picsNow = () => isMe() ? cuts : EXPICS, picOf = p => p && p.pick ? ((window.GFPicks.picNow(p.pick) || {}).cut || null) : p && p.id && p.own !== false && !/^k-/.test(p.id) ? picsNow()[p.id] || (p.pic && isMe() ? stockPic(p) : null) || null : null;
+  /* the cut-out photo of a garment on the figure: a product that was shown on it, or an own piece whose photo is in this browser. A card (the background could not be removed) stays plain */
+  const garCut = p => { if (!p) return null; let c = null; if (p.pick) { const n = window.GFPicks && window.GFPicks.picNow(p.pick); c = n && n.cut; } else if (isMe() && p.own !== false) c = cuts[p.id]; return c && c.url && !c.card ? c : null; };
+  const garPics = new Map(); let garN = 0;
+  /* the picture for the drawing program, decoded once for each cut-out. The program never asks the network for it: it is given here */
+  function garSrc(c) {
+    if (!c) return null; let e = garPics.get(c.url);
+    if (!e) { e = { img: null, bad: false, tag: 'g' + (++garN).toString(36) }; garPics.set(c.url, e); const im = new Image(); im.src = c.url; im.decode().then(() => { e.img = im; if (stage) applyStage(); }, () => { e.bad = true; }); }
+    return e.img ? { img: e.img, tag: e.tag } : null;
+  }
   /* r119: the garments of the first example closet that have a photo. A person can put copies of them in their own closet with one press each ("Which of these do you own?").
      The copy names the photo (pic: 'p.08'); the photo itself stays a part of the page and is not stored again. */
   const stockList = () => stockList.l || (stockList.l = (S.EX[EX0] && S.EX[EX0].photos ? S.EX[EX0].pieces : []).filter(x => EXPICS[x.id]));
@@ -585,8 +594,11 @@
     const act = state.act, o = { measures: mNow(), body: true, plate: act >= 2, upper: null, lower: null, outer: null, shoes: null, bag: null, belt: null, tights: null, hat: null, scarf: null }, col = { skin: shownSkin(), skinB: skinNow() || shownSkin(), upA: '#8a8a8a', upB: null, up2: null, low: '#8a8a8a', low2: null, out: null, out2: null, shoe: null }; let split = 2;
     if (act === 0 && dialOn()) { o.upper = 'drape'; col.upA = col.upB = S.dialHex(dialNow()); }
     if (act === 1) { const c = clothNow(); o.upper = 'drape'; col.upA = c.a.hex; col.upB = c.b ? c.b.hex : c.a.hex; if (c.b) { split = 0.5; o.sym = true; } }
-    if (act >= 2) { const sc = SK.sceneOf(items || wornNow()); Object.assign(o, sc.o); Object.assign(col, sc.col); }
-    return { o, col, split };
+    let gcut = [null, null, null];
+    if (act >= 2) { const its = items || wornNow(), sc = SK.sceneOf(its); Object.assign(o, sc.o); Object.assign(col, sc.col);
+      const up = its.find(x => x.kind === 'top' || x.kind === 'dress'), lo = its.find(x => x.kind === 'skirt' || x.kind === 'trousers'), ou = its.find(x => x.kind === 'layer');
+      gcut = [up ? garCut(up) : null, lo && !(up && up.kind === 'dress') ? garCut(lo) : null, ou ? garCut(ou) : null]; }
+    return { o, col, split, gcut };
   }
   /* show the present state in the booth. how: nothing (cut), 'lay' (a cloth arrives), 'tween' (skin shifts) */
   /* a point of the figure in the picture. projS works the lens out without a stage, from the scene as it is now; the paper figure is always placed by
@@ -597,6 +609,8 @@
     if (sig !== lastScene) { lastScene = sig; stage.setScene(s.o); }
     /* the person's own face: only on their own profile, and only on a dressed figure */
     if (stage.setFace) stage.setFace(window.GoFigureFace && isMe() && s.o.upper ? window.GoFigureFace.now() : null);
+    /* the photos of the clothes on the figure: each on its own cloth (top or dress, trousers or skirt, jacket or coat) */
+    if (stage.setGarments) stage.setGarments(s.gcut.map(garSrc));
     /* a bust is lit square on, so the two halves of a comparison are lit alike; the standing figure is lit from one side, to give it form */
     const lamp = q.get('lamp') ? q.get('lamp').split(',').map(Number) : state.act >= 2 ? [-2.2, 0.8, 3.2, 1.7, 1.85] : [0, 1.1, 1.6, 1.15, 0.76]; if (stage.look.lamp.join() !== lamp.join()) stage.setLook({ lamp });
     const roll = rollNow(); if (stage.look.roll !== roll.id) { stage.setLook(roll.look); document.documentElement.style.setProperty('--wall', roll.r.c[0]); document.body.dataset.roll = roll.id; }
@@ -2969,7 +2983,7 @@
     if (window.GoFigureAI) { window.GoFigureAI.forget(); try { delete window.claude; } catch (e) {} cap.sample = null; cap.none = true; const ab = $('aibtn'); if (ab) { ab.textContent = 'Connect AI'; ab.setAttribute('aria-label', 'Connect AI: ChatGPT, Gemini, Muse and others'); } }
     askLeave(); state.asklog = []; state.askFail = '';
     [LS, LS_OLD, LS_CUT, LS_TODAY, LS_LATER, LS_ASKED, LS_DEMO, LS_SENT, LS_SWIPE].forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
-    if (window.GoFigureFace) window.GoFigureFace.forget(); Object.keys(cuts).forEach(k => delete cuts[k]); window.GFStore.clear(); try { sessionStorage.removeItem('styler-booth-img'); } catch (e) {} window.GFWear.reset(); window.GFAgents.forget(); try { localStorage.removeItem('wearabouts-backup-at'); localStorage.removeItem('wearabouts-shopcode'); localStorage.removeItem('wearabouts-beta'); localStorage.removeItem('wearabouts-labels'); } catch (e) {} lblAll = false; document.body.classList.remove('lbls'); sentLog = []; dirty = false; clearTimeout(saveTimer); wiped = true;
+    if (window.GoFigureFace) window.GoFigureFace.forget(); Object.keys(cuts).forEach(k => delete cuts[k]); garPics.clear(); window.GFStore.clear(); try { sessionStorage.removeItem('styler-booth-img'); } catch (e) {} window.GFWear.reset(); window.GFAgents.forget(); try { localStorage.removeItem('wearabouts-backup-at'); localStorage.removeItem('wearabouts-shopcode'); localStorage.removeItem('wearabouts-beta'); localStorage.removeItem('wearabouts-labels'); } catch (e) {} lblAll = false; document.body.classList.remove('lbls'); sentLog = []; dirty = false; clearTimeout(saveTimer); wiped = true;
     ['look', 'clooks', 'style', 'sel', 'cloth', 'logSel', 'deck', 'dial', 'partner', 'today', 'later', 'wearOf', 'wearX'].forEach(k => { if (state[k] && typeof state[k] === 'object') delete state[k].me; });
     state.yest = null; state.dayDone = false; state.cityAsk = null; state.draft = null; state.photo = null; state.body = state.hw = null; state.lookwant = ''; state.askmsg = '';
     applySaved({ v: 3, units: state.units, me: {} }); wiped = true;

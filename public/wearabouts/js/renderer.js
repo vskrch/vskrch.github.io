@@ -1998,6 +1998,22 @@ vec3 faced(vec3 alb, vec3 p, vec3 n){
   vec3 lin = f.rgb*f.rgb*(f.rgb*0.305306011 + 0.682171111) + f.rgb*0.012522878;
   return mix(alb, skin*clamp(lin/max(uFaceK, vec3(0.01)), 0.0, 2.6), w);
 }
+/* the photo of a garment, cut out of the product's picture, on the front of the cloth that is worn there: top or dress, trousers or skirt, jacket or coat.
+   The picture is turned with the figure, and covers the height and the width of that garment; where it is clear, or seen from behind, the cloth keeps its colour */
+uniform sampler2D tGar0, tGar1, tGar2;
+uniform vec4 uGar0, uGar1, uGar2;   /* 1 when there is a photo, the hem, the top, half the width, in the figure's own metres */
+vec3 garb(vec3 alb, vec3 p, vec3 n, sampler2D tex, vec4 U){
+  vec3 q = faceTurn(p - vec3(0.0, 0.0, 0.015), uFace.w) + vec3(0.0, 0.0, 0.015), m = faceTurn(n, uFace.w);
+  float u = 0.5 + q.x/(2.0*U.w), v = (U.z - q.y)/max(U.z - U.y, 0.001);
+  float w = smoothstep(0.02, 0.30, m.z) * smoothstep(0.0, 0.035, 1.0 - abs(2.0*u - 1.0)) * smoothstep(0.0, 0.02, v) * smoothstep(0.0, 0.02, 1.0 - v);
+  if (w < 0.002) return alb;
+  /* the level from the camera and the two sizes: an implicit derivative here is taken inside a branch, and at an edge it picks a wrong mip (a dark dotted line) */
+  vec2 ts = vec2(textureSize(tex, 0)), gs = vec2(textureSize(tG0, 0));
+  float lu = uLens.x * uCamPos.z / (max(gs.x, 1.0) * U.w), lv = 2.0 * uLens.y * uCamPos.z / (max(gs.y, 1.0) * max(U.z - U.y, 0.001));
+  vec4 c = textureLod(tex, vec2(u, v), max(log2(max(lu * ts.x, lv * ts.y)), 0.0));
+  vec3 lin = c.rgb*c.rgb*(c.rgb*0.305306011 + 0.682171111) + c.rgb*0.012522878;
+  return mix(alb, lin, w * c.a);
+}
 vec3 shadeAt(ivec2 px, vec2 uv){
   ivec2 gs = textureSize(tG0, 0);
   vec4 g0 = texelFetch(tG0, px, 0), g1 = texelFetch(tG1, px, 0);
@@ -2035,6 +2051,11 @@ vec3 shadeAt(ivec2 px, vec2 uv){
   float tg = id < 1.5 ? g1.z * mix(1.0, 0.62 + 0.38*pow(1.0 - max(dot(n, -rd), 0.0), 1.3), step(g1.z, 0.9)) : 0.0;
   vec3 alb = id < 1.5 ? mix(skinHere, uTights, tg) : id < 2.5 ? mix(up, uUp2, g1.z) : id < 3.5 ? mix(uLow, uLow2, g1.z) : id < 4.5 ? vec3(0.42) : id < 5.5 ? backdrop(p) : outer ? mix(uOut, uOut2, g1.z) : id < 7.5 ? mix(uShoe, uSole, g1.z) : id < 9.5 ? mix(id < 8.5 ? uBag : uBelt, uMetal, g1.z) : id < 10.5 ? mix(uHat, uHat2, g1.z) : mix(uScarf, uScarf2, g1.z);
   if (uFace.x > 0.5 && id < 1.5) alb = faced(alb, p, n);
+  if (id > 1.5 && id < 6.5) {
+    if (id < 2.5) { if (uGar0.x > 0.5) alb = garb(alb, p, n, tGar0, uGar0); }
+    else if (id < 3.5) { if (uGar1.x > 0.5) alb = garb(alb, p, n, tGar1, uGar1); }
+    else if (id > 5.5) { if (uGar2.x > 0.5) alb = garb(alb, p, n, tGar2, uGar2); }
+  }
   if (id > 4.5 && id < 5.5 && n.z > 0.85 && uInk.x > 0.001) {
     vec2 wuv = (p.xy - uWallRect.xy) * uWallRect.zw;
     if (wuv.x > 0.0 && wuv.x < 1.0 && wuv.y > 0.0 && wuv.y < 1.0) alb = mix(alb, vec3(uInk.y), texture(tWall, vec2(wuv.x, 1.0 - wuv.y)).r * uInk.x);
@@ -2442,6 +2463,33 @@ void main(){
     G[8 * 4] = upper === 'drape' ? 4 : fabricOf(upper); G[8 * 4 + 1] = fabricOf(lower); G[8 * 4 + 2] = fabricOf(outer);
     return G;
   }
+  /* the box a garment takes on the figure, in its own metres: the hem, the top and half the width (with the sleeves, when it has them).
+     The front photo of the garment is laid over this box. slot: 0 top or dress, 1 trousers or skirt, 2 jacket or coat */
+  function garmentSpan(body, g, slot) {
+    const H = body.H, B = body, Y = B.Y, lift = g[80] + g[81], torA = y => B.tor(y)[0];
+    let y0, y1, half = 0.06;
+    if (slot === 0) {
+      const dress = g[5 * 4] > 0.5, hem = dress ? g[5 * 4 + 1] : g[0 * 4 + 1], ease = g[1 * 4], relax = g[1 * 4 + 1], aM = g[1 * 4 + 2], sl = g[0 * 4 + 3], neck = g[0 * 4 + 2], flare = dress ? g[5 * 4 + 2] : 0;
+      y0 = hem; y1 = B.B[5 * 4] + (neck > 3.5 && neck < 4.5 ? 0.034 : 0.012) * H;
+      for (let y = y0; y <= y1; y += 0.008) { const a = torA(y), e = ease + relax * Math.max(aM - a, 0) + (dress ? flare * Math.max(Y.hip - y, 0) : 0); half = Math.max(half, a + e); }
+      half = Math.max(half, B.B[13 * 4] + B.B[13 * 4 + 3] + ease * 0.5, B.sh + ease * 0.25);
+      if (sl > 0.001) half = Math.max(half, B.Sj[0] + B.rBi + ease, Math.abs(g[6 * 4]) + 0.045 + ease);
+    } else if (slot === 1) {
+      y0 = g[3 * 4 + 1]; y1 = g[3 * 4 + 2]; const e = g[4 * 4], kind = g[3 * 4], w0 = g[3 * 4 + 3];
+      if (kind < 1.5) {
+        half = Math.max(half, Math.abs(g[4 * 4 + 2]) + w0, B.hip[0] + w0 + 0.01, B.aH + e);
+        for (let y = y0; y <= y1; y += 0.008) half = Math.max(half, torA(y) + e + 0.006);
+      } else {
+        for (let y = y0; y <= y1; y += 0.008) { const ty = y - B.B[1 * 4], yy = ty > 0 ? y : B.B[1 * 4] + 0.5 * (ty + Math.sqrt(ty * ty + 0.0016)); half = Math.max(half, torA(yy) + e + w0 * Math.max(B.B[1 * 4] - y, 0) + 0.004); }
+      }
+    } else {
+      y0 = g[10 * 4 + 1]; y1 = B.B[5 * 4] + 0.022 * H; const ease = g[10 * 4 + 2], relax = g[10 * 4 + 3], aM = g[11 * 4], widen = g[14 * 4], build = g[23 * 4];
+      for (let y = y0; y <= y1; y += 0.008) { const a = torA(y), e = ease + widen * Math.max(Y.hip - y, 0) + relax * Math.max(aM - a, 0); half = Math.max(half, a + e); }
+      half = Math.max(half, B.B[13 * 4] + build + B.B[13 * 4 + 3] + ease * 0.5, B.sh + build + ease * 0.3);
+      if (g[13 * 4 + 3] > 0.5) half = Math.max(half, B.Sj[0] + B.rBi + ease, Math.abs(g[12 * 4]) + 0.048 + ease);
+    }
+    return [y0 + lift, y1 + lift, Math.max(0.06, half)];
+  }
 
   function Stage(canvas, opts) {
     opts = opts || {};
@@ -2489,6 +2537,10 @@ void main(){
     this.keep = opts.keep !== false; this.shots = new Map(); this.poster = null; this.wallTag = '#0'; this._rfb = gl.createFramebuffer();
     this.wall = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.wall); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 1, 1, 0, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array([0]));
     this.wallRect = [0, 0, 1, 1];
+    /* the photos of the clothes worn now, one for the upper cloth, one for the lower, one for the outer layer. They come from the page: nothing is asked of the network here */
+    this.gar = [null, null, null]; this.garTags = ['', '', '']; this.garUploaded = ['', '', '']; this._spanG = null; this._spanB = null;
+    this.garDummy = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.garDummy); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     this.body = bodyModel(this.scene.measures);
     this._alloc();
     gl.flush(); if (!opts.wait) { finish(); if (!this.ok) return; }
@@ -2586,6 +2638,19 @@ void main(){
     if (!this.ok || (this.face ? this.face.tag : '') === (f ? f.tag : '')) return; if (f && this._faceOf !== f.img) { this._faceTex(f.img); this._faceOf = f.img; }
     this.face = f || null; this.dirtyC = true; this.kick();
   };
+  /* g: [upper, lower, outer], each { img, tag } or null. The picture is a cut-out of the garment with a clear background: img is an image or a canvas already decoded by the page */
+  Stage.prototype.setGarments = function (g) {
+    if (!this.ok) return; const gl = this.gl, list = [0, 1, 2].map(i => (g && g[i]) || null), tags = list.map(x => (x && x.tag) || '');
+    if (tags.join('|') === this.garTags.join('|')) return;
+    for (let i = 0; i < 3; i++) { const src = list[i]; if (!src || src.tag === this.garUploaded[i]) continue;
+      let t = this.gar[i]; if (!t) t = this.gar[i] = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE6 + i); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src.img); gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.activeTexture(gl.TEXTURE0); this.garUploaded[i] = src.tag;
+    }
+    this.garTags = tags; this.dirtyC = true; this.kick();
+  };
   Stage.prototype.setWall = function (source, box, tag) {
     const gl = this.gl; if (!this.ok) return; this.wallTag = tag || ('#' + (this._wv = (this._wv || 0) + 1)); gl.bindTexture(gl.TEXTURE_2D, this.wall);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, source); gl.generateMipmap(gl.TEXTURE_2D);
@@ -2630,7 +2695,7 @@ void main(){
   Stage.prototype._key = function (scene, col) {
     const sc = scene || this.scene, c = col || this.col, off = { bag: !sc.bag, belt: !sc.belt, metal: !sc.bag && !sc.belt, out: !sc.outer, out2: !sc.outer, low: !sc.lower, low2: !sc.lower, shoe: !sc.shoes, sole: !sc.shoes, tights: !sc.tights, hat: !sc.hat, hat2: !sc.hat, scarf: !sc.scarf, scarf2: !sc.scarf };
     const cols = Object.keys(c).filter(k => c[k] != null && !off[k]).sort().map(k => k + ':' + c[k]).join(',');
-    return JSON.stringify([this.w, this.h, sc, cols, this.look, this.frameBox, this.turn || 0, this.wallTag, this.wallRect, this.maxIter, this.face ? this.face.tag : '']);
+    return JSON.stringify([this.w, this.h, sc, cols, this.look, this.frameBox, this.turn || 0, this.wallTag, this.wallRect, this.maxIter, this.face ? this.face.tag : '', this.garTags.join('|')]);
   };
   Stage.prototype._dropShots = function () { if (!this.shots) return; const gl = this.gl; this.shots.forEach(v => gl.deleteTexture(v.tex)); this.shots.clear(); this.poster = null; };
   Stage.prototype._keepShot = function (key) {
@@ -2652,7 +2717,7 @@ void main(){
      While the stage has nothing to do, it works each of them out in buffers of its own, a little at a time, and keeps the finished picture.
      It stops the moment the stage has work of its own. On a machine that draws slowly, or has little memory, it does nothing */
   Stage.prototype.prepare = function (list) {
-    if (!this.ok || !this.warm || !this.keep || this.prepOn === false) return;
+    if (!this.ok || !this.warm || !this.keep || this.prepOn === false || this.garTags.some(Boolean)) return;
     if (this.prepOn !== true && (this.gCost == null || this.gCost > 70 || (navigator.deviceMemory && navigator.deviceMemory < 4) || this.w * this.h > 2.2e6)) return;
     this.prepQ = (list || []).map(x => ({ scene: Object.assign({}, this.scene, x.scene), col: Object.assign({}, this.col, x.col) })); this.prep = null; this._prepKick(60);
   };
@@ -2668,6 +2733,7 @@ void main(){
   };
   Stage.prototype._prepStep = function () {
     const gl = this.gl; if (!this.ok || !this.warm || gl.isContextLost()) return;
+    if (this.garTags.some(Boolean)) { this.prepQ = []; this.prep = null; return; }   /* a garment photo belongs to the clothes worn now: pictures of other clothes are not worked out ahead */
     if (this.raf || this.dirtyG || this.dirtyL || !this.fineOK || this._hv || this.xf || this.frame < this.maxIter || this.tr || this.lay || this.paused || this.poster || document.hidden) { this._prepKick(300); return; }   /* the stage is busy: later */
     const w = this.w, h = this.h; let j = this.prep;
     if (j && j.at !== this._key()) j = this.prep = null;   /* what is on the stage has changed since this one was begun: its picture would no longer fit */
@@ -2730,6 +2796,10 @@ void main(){
     gl.uniform1i(u.tG0, 0); gl.uniform1i(u.tG1, 1); gl.uniform1i(u.tL0, 2); gl.uniform1i(u.tL1, 3); gl.uniform1i(u.tWall, 4);
     if (!this.faceTex) this._faceTex(); gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, this.faceTex); gl.uniform1i(u.tFace, 5); gl.activeTexture(gl.TEXTURE0);
     { const F = this.face, g = c.garm, Yb = c.body.Y; gl.uniform4f(u.uFace, F ? 1 : 0, Yb.top + g[80] + g[81], Yb.top - Yb.chin, c.turn || 0); const hr = F && F.hair ? hexLin(F.hair) : [0, 0, 0]; gl.uniform4f(u.uHair, hr[0], hr[1], hr[2], F && F.hair ? 1 : 0); gl.uniform3fv(u.uFaceK, hexLin(F ? F.mean : '#808080')); }
+    /* the photos of the garments worn now: the stage's own picture, not a small one made for other clothes */
+    { const on = o.gar === true; for (let i = 0; i < 3; i++) { gl.activeTexture(gl.TEXTURE6 + i); gl.bindTexture(gl.TEXTURE_2D, on && this.gar[i] ? this.gar[i] : this.garDummy); gl.uniform1i(u['tGar' + i], 6 + i); } gl.activeTexture(gl.TEXTURE0);
+      let B = this._spanB; if (this._spanG !== c.garm || !B) { this._spanG = c.garm; B = this._spanB = [garmentSpan(c.body, c.garm, 0), garmentSpan(c.body, c.garm, 1), garmentSpan(c.body, c.garm, 2)]; }
+      const U = [u.uGar0, u.uGar1, u.uGar2]; for (let i = 0; i < 3; i++) { const k = on && this.garTags[i] ? 1 : 0; gl.uniform4f(U[i], k, B[i][0], B[i][1], B[i][2]); } }
     const upA = hexLin(col.upA || '#808080'), upB = hexLin(col.upB || col.upA || '#808080');
     gl.uniform3fv(u.uSkin, hexLin(col.skin)); gl.uniform3fv(u.uSkinB, hexLin(col.skinB || col.skin)); gl.uniform3fv(u.uUpA, upA); gl.uniform3fv(u.uUpB, upB); gl.uniform3fv(u.uUp2, hexLin(second(col.up2, col.upA, c.garm[32]))); gl.uniform3fv(u.uLow, hexLin(col.low || '#808080')); gl.uniform3fv(u.uLow2, hexLin(second(col.low2, col.low, c.garm[33]))); gl.uniform3fv(u.uOut, hexLin(col.out || '#808080')); gl.uniform3fv(u.uOut2, hexLin(second(col.out2, col.out, c.garm[34]))); gl.uniform3fv(u.uShoe, hexLin(col.shoe || '#1c1c1c')); gl.uniform3fv(u.uSole, hexLin(col.sole || '#ece8df')); gl.uniform3fv(u.uBag, hexLin(col.bag || '#1c1c1c')); gl.uniform3fv(u.uBelt, hexLin(col.belt || '#1c1c1c')); gl.uniform3fv(u.uMetal, hexLin(col.metal || '#c9c4b8')); gl.uniform3fv(u.uTights, hexLin(col.tights || '#161618')); if (u.uHat) gl.uniform3fv(u.uHat, hexLin(col.hat || '#1c1c1c')); if (u.uHat2) gl.uniform3fv(u.uHat2, hexLin(col.hat2 || col.hat || '#1c1c1c')); if (u.uScarf) gl.uniform3fv(u.uScarf, hexLin(col.scarf || '#8a8b8e')); if (u.uScarf2) gl.uniform3fv(u.uScarf2, hexLin(second(col.scarf2, col.scarf || '#8a8b8e', c.garm[30 * 4 + 1])));
     const lay = o.lay;
@@ -2897,11 +2967,11 @@ void main(){
     let drew = false;
     if (this.poster && !done) { /* the kept picture stays up until the new one is as finished as it is */ }
     else if (draft) {
-      if (drewD || litD || lay || this.dirtyC || this.freeze != null || this.shown !== D.ldr) { this._compose(D.ldr, D.G, D.L, this._ctxD(D), D.frame, D.k, this.col, this.look, this.frameBox, { lay, fine: true, stood: false }); this.shown = D.ldr; drew = true; }
+      if (drewD || litD || lay || this.dirtyC || this.freeze != null || this.shown !== D.ldr) { this._compose(D.ldr, D.G, D.L, this._ctxD(D), D.frame, D.k, this.col, this.look, this.frameBox, { lay, fine: true, stood: false, gar: true }); this.shown = D.ldr; drew = true; }
     } else if (this.fineOK) {
       const was = this.shown;
       if (drewG || lit || lay || this.dirtyC || this.freeze != null || was !== this.ldr || this.poster) {
-        this._compose(this.ldr, this.G, this.L, c, this.frame, this.kL, this.col, this.look, this.frameBox, { lay, fine: done, stood: drewG && this.carry }); this.poster = null; drew = true;
+        this._compose(this.ldr, this.G, this.L, c, this.frame, this.kL, this.col, this.look, this.frameBox, { lay, fine: done, stood: drewG && this.carry, gar: true }); this.poster = null; drew = true;
         if (D && D.live && was === D.ldr && !this.tr && this.freeze == null) this.xf = { t0: now, dur: 170, from: D.ldr };
         this.shown = this.ldr; if (D) D.live = false;
       }
