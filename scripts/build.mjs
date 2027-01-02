@@ -112,13 +112,13 @@ export function buildProjects({ repos, overrides, warn = () => {} }) {
     ? Object.fromEntries(Object.keys(overrides).map((n) => [n, { name: n }]))
     : Object.fromEntries(repos.map((r) => [r.name, r]));
   if (repos !== null) {
-    for (const n of Object.keys(overrides)) if (!byName[n] && !overrides[n].local) warn(`override "${n}" has no matching public Pages repo, skipped`);
+    for (const n of Object.keys(overrides)) if (!byName[n] && !overrides[n].local && !overrides[n].code) warn(`override "${n}" has no matching public Pages repo, skipped`);
   }
-  for (const [n, o] of Object.entries(overrides)) if (o.local) byName[n] = { name: n }; // lives in public/<name>/, no repo of its own
+  for (const [n, o] of Object.entries(overrides)) if (o.local && !byName[n]) byName[n] = { name: n, here: true }; // lives in public/<name>/, until a repo of its own has Pages
   const projects = [];
   for (const [name, r] of Object.entries(byName)) {
     const o = overrides[name] ?? {};
-    if (o.hidden) continue;
+    if (o.hidden || o.code) continue;
     const accent = HEX.test(o.accent ?? '') ? o.accent : PALETTE[hash(name) % PALETTE.length];
     const cover = o.cover ? { src: o.cover, alt: o.coverAlt ?? `${o.title ?? humanize(name)} preview` } : null;
     projects.push({
@@ -134,7 +134,7 @@ export function buildProjects({ repos, overrides, warn = () => {} }) {
       featured: o.featured === true,
       tags: o.tags ?? r.topics ?? [],
       url: `${SITE_URL}${encodeURIComponent(name)}/`,
-      source: `https://github.com/${OWNER}/${o.local ? `${SELF_REPO}/tree/main/public/` : ''}${encodeURIComponent(name)}`,
+      source: `https://github.com/${OWNER}/${r.here ? `${SELF_REPO}/tree/main/public/` : ''}${encodeURIComponent(name)}`,
     });
   }
   // "a.b" and "a-b" slug alike; colliding projects all get a short hash so ids, classes and files stay unique.
@@ -143,6 +143,11 @@ export function buildProjects({ repos, overrides, warn = () => {} }) {
   for (const p of projects) p.slug = seen.get(slug(p.repo)) > 1 ? `${slug(p.repo)}-${hash(p.repo).toString(36).slice(0, 4)}` : slug(p.repo);
   return projects.sort((a, b) => a.order - b.order || a.title.localeCompare(b.title));
 }
+
+/** Curated repos with nothing to open in a browser (code: true). They are listed below the gallery, and only when curated. */
+export const codeProjects = (overrides) => Object.entries(overrides).filter(([, o]) => o.code && !o.hidden)
+  .map(([name, o]) => ({ title: o.title ?? humanize(name), description: o.description ?? '', category: o.category ?? 'Code', order: o.order ?? 1000, url: `https://github.com/${OWNER}/${encodeURIComponent(name)}` }))
+  .sort((a, b) => a.order - b.order || a.title.localeCompare(b.title));
 
 // ---------- templates ----------
 
@@ -232,7 +237,7 @@ function cardHtml(p, index, generatedCovers) {
 </li>`;
 }
 
-export function renderIndex(projects, { date, generatedCovers = new Map() } = {}) {
+export function renderIndex(projects, { date, generatedCovers = new Map(), code = [] } = {}) {
   const cats = [...new Set(projects.map((p) => p.category))];
   const filters = cats.length >= 2
     ? `<nav class="filters" data-filters aria-label="Filter projects by category" hidden>
@@ -259,7 +264,15 @@ ${n === 0
 ${projects.map((p, i) => cardHtml(p, i, generatedCovers)).join('\n')}
       </ul>`}
     </div>
-  </section>
+  </section>${code.length ? `
+  <section class="code" aria-labelledby="code-h">
+    <div class="wrap">
+      <h2 id="code-h">Code and tools</h2>
+      <ul class="code-list" role="list">${code.map((c) => `
+        <li><a href="${c.url}"><strong>${esc(c.title)}</strong> ${arrow}</a><span class="code-cat">${esc(c.category)}</span><p>${esc(c.description)}</p></li>`).join('')}
+      </ul>
+    </div>
+  </section>` : ''}
 </main>`;
   return shell({ title: 'Potato Projects', description: DESC, body, date, canonical: SITE_URL });
 }
@@ -327,7 +340,7 @@ export async function main({ argv = process.argv.slice(2), env = process.env, ro
 
   const accentCss = projects.map((p) => `.p-${p.slug}{--accent:${p.accent}}`).join('\n');
   await writeFile(path.join(dist, 'assets', 'style.css'), `${await readFile(path.join(root, 'src', 'style.css'), 'utf8')}\n/* generated per-project accents */\n${accentCss}\n`);
-  await writeFile(path.join(dist, 'index.html'), renderIndex(projects, { date, generatedCovers }));
+  await writeFile(path.join(dist, 'index.html'), renderIndex(projects, { date, generatedCovers, code: codeProjects(overrides) }));
   await writeFile(path.join(dist, '404.html'), render404({ date }));
   log(`[build] wrote ${path.relative(process.cwd(), dist) || '.'}`);
   return projects;

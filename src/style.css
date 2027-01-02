@@ -188,6 +188,15 @@ h1, h2, h3, p { margin: 0; }
   .featured .body { gap: 12px; }
 }
 
+/* ---------- code and tools ---------- */
+.code { padding-bottom: clamp(48px, 8vw, 96px); }
+.code h2 { font: 650 1.35rem/1.2 var(--sans); margin-bottom: 8px; }
+.code-list li { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 16px; padding: 12px 0 16px; border-top: 1px solid var(--line); }
+.code-list a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; justify-self: start; text-decoration: none; font-size: 1.1rem; }
+.code-list a:hover { color: var(--gold-text); }
+.code-cat { color: var(--muted); font-size: 0.9rem; }
+.code-list p { grid-column: 1 / -1; max-width: 46rem; color: var(--muted); }
+
 /* ---------- footer ---------- */
 .site-footer { border-top: 1px solid var(--line); color: var(--muted); font-size: 0.92rem; }
 .foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 24px; padding-block: 26px; }

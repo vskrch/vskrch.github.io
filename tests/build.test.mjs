@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  humanize, selectRepos, buildProjects, coverSvg, fetchRepos, renderIndex, main,
+  humanize, selectRepos, buildProjects, codeProjects, coverSvg, fetchRepos, renderIndex, main,
 } from '../scripts/build.mjs';
 import { scaleCss } from '../scripts/wearabouts.mjs';
 
@@ -78,6 +78,26 @@ test('a local project shows without a repo and links to its folder in this one',
   assert.deepEqual(ps.map((p) => p.repo), ['app', 'a']);
   assert.equal(ps[0].url, 'https://vskrch.github.io/app/');
   assert.equal(ps[0].source, 'https://github.com/vskrch/vskrch.github.io/tree/main/public/app');
+  assert.deepEqual(warnings, []);
+});
+
+test('a local project that gets its own Pages repo moves to it', () => {
+  const [p] = buildProjects({ repos: [repo('app')], overrides: { app: { local: true, title: 'App' } } });
+  assert.equal(p.title, 'App');
+  assert.equal(p.url, 'https://vskrch.github.io/app/');
+  assert.equal(p.source, 'https://github.com/vskrch/app');
+});
+
+test('a code project is listed below the gallery, never as a card', () => {
+  const overrides = { tool: { code: true, title: 'Tool <1>', description: 'd' }, gone: { code: true, hidden: true }, app: { local: true } };
+  const warnings = [];
+  const cards = buildProjects({ repos: [repo('a'), repo('tool')], overrides, warn: (m) => warnings.push(m) });
+  assert.deepEqual(cards.map((p) => p.repo), ['a', 'app']);
+  const code = codeProjects(overrides);
+  assert.deepEqual(code.map((c) => c.url), ['https://github.com/vskrch/tool']);
+  const html = renderIndex(cards, { date: '2026-01-01', code });
+  assert.ok(html.includes('Tool &lt;1&gt;'));
+  assert.ok(!renderIndex(cards, { date: '2026-01-01' }).includes('code-h'));
   assert.deepEqual(warnings, []);
 });
 
@@ -188,7 +208,7 @@ test('main falls back to projects.json when discovery finds no Pages repos', asy
     const outDir = await mkdtemp(path.join(tmpdir(), 'pp-'));
     const warnings = [];
     const projects = await main({ argv: [], env: { GITHUB_API_URL: s.url }, root: ROOT, outDir, log() {}, warn: (m) => warnings.push(m) });
-    assert.deepEqual(projects.map((p) => p.repo), ['Piano', 'Quintara', 'wearabouts']);
+    assert.deepEqual(projects.map((p) => p.repo), ['Piano', 'Quintara', 'wearabouts', 'gustling']);
     assert.ok(warnings.some((w) => /0 Pages repos/.test(w)));
   } finally { s.close(); }
 });

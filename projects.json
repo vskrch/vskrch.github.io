@@ -42,5 +42,37 @@
     "coverAlt": "Wearabouts closet screen with an outfit on a 3D figure and the clothes panel beside it",
     "tags": ["ai", "fashion", "pwa", "wardrobe", "webgl"],
     "order": 3
+  },
+  "gustling": {
+    "title": "Gustling",
+    "tagline": "The wind has stopped. Ring it awake.",
+    "description": "A paper-craft platformer. Run, jump and gust a folded fox over the rooftops, wake the updrafts, and bring the lost letters home. Keyboard, touch or gamepad. Installs and works offline.",
+    "category": "Games",
+    "accent": "#ef7b52",
+    "cover": "assets/projects/gustling/cover.webp",
+    "coverAlt": "Gustling: a folded paper fox leaping between planks above coral rooftops",
+    "screenshots": [
+      { "src": "assets/projects/gustling/pinwheel-steps.webp", "alt": "Gustling level Pinwheel Steps, with teal rooftops, thorns and a pinwheel" },
+      { "src": "assets/projects/gustling/bellfounders-climb.webp", "alt": "Gustling level Bellfounder's Climb at dusk, with a rain drum and floating snags" },
+      { "src": "assets/projects/gustling/kite-market.webp", "alt": "Gustling chapter two level Kite Market at evening, with lanterns, kites and a green roof" },
+      { "src": "assets/projects/gustling/the-long-draught.webp", "alt": "Gustling chapter two level The Long Draught, with Pim gliding above high cloud, wind and an updraft" }
+    ],
+    "tags": ["browser-game", "webassembly", "webgl", "platformer", "pwa"],
+    "order": 4,
+    "featured": true
+  },
+  "apex": {
+    "code": true,
+    "title": "Apex",
+    "description": "One engineering skill for AI coding agents: say what you want, and it picks the workflow and checks the work in proportion to its risk.",
+    "category": "Agent skill",
+    "order": 1
+  },
+  "dora-the-explorer": {
+    "code": true,
+    "title": "Dora the Explorer",
+    "description": "A native macOS file explorer laid out like the one in Windows 11, in Swift 6 and AppKit, with no dependencies.",
+    "category": "Mac app",
+    "order": 2
   }
 }
