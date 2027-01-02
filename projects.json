@@ -52,9 +52,9 @@
     "cover": "assets/projects/gustling/cover.webp",
     "coverAlt": "Gustling: a folded paper fox leaping between planks above coral rooftops",
     "screenshots": [
-      { "src": "assets/projects/gustling/pinwheel-steps.webp", "alt": "Gustling level Pinwheel Steps, with teal rooftops, thorns and a pinwheel" },
-      { "src": "assets/projects/gustling/bellfounders-climb.webp", "alt": "Gustling level Bellfounder's Climb at dusk, with a rain drum and floating snags" },
-      { "src": "assets/projects/gustling/kite-market.webp", "alt": "Gustling chapter two level Kite Market at evening, with lanterns, kites and a green roof" },
+      { "src": "assets/projects/gustling/pinwheel-steps.webp", "alt": "Gustling level Pinwheel Steps: Pim beside a purple burr on teal rooftops, with bunting overhead" },
+      { "src": "assets/projects/gustling/bellfounders-climb.webp", "alt": "Gustling level Bellfounder's Climb at dusk: Pim and a floating snag under glowing lanterns" },
+      { "src": "assets/projects/gustling/kite-market.webp", "alt": "Gustling chapter two level Kite Market at evening, with lanterns, a blue kite and a green roof" },
       { "src": "assets/projects/gustling/the-long-draught.webp", "alt": "Gustling chapter two level The Long Draught, with Pim gliding above high cloud, wind and an updraft" }
     ],
     "tags": ["browser-game", "webassembly", "webgl", "platformer", "pwa"],
