@@ -61,6 +61,24 @@
     "order": 4,
     "featured": true
   },
+  "kilovolt": {
+    "title": "Kilovolt",
+    "tagline": "The power grid woke up. Switch it off.",
+    "description": "A 3D run-and-gun for one or two players: eight stages, eight bosses, six tools. Keyboard, touch or gamepad. Installs and works offline.",
+    "category": "Games",
+    "accent": "#ffb257",
+    "cover": "assets/projects/kilovolt/cover.webp",
+    "coverAlt": "Kilovolt title screen: two line workers walking past power pylons at sunset",
+    "screenshots": [
+      { "src": "assets/projects/kilovolt/pylon-row.webp", "alt": "Kilovolt stage Pylon Row: the walking gantry boss against a sunset" },
+      { "src": "assets/projects/kilovolt/night-freight.webp", "alt": "Kilovolt stage Night Freight: a boss with two claws on a train under the moon" },
+      { "src": "assets/projects/kilovolt/storm-yard.webp", "alt": "Kilovolt stage Storm Yard: two relay towers in the rain" },
+      { "src": "assets/projects/kilovolt/cable-tunnel.webp", "alt": "Kilovolt stage Cable Tunnel seen from behind, facing a wall of switches" }
+    ],
+    "tags": ["browser-game", "webassembly", "webgl", "run-and-gun", "pwa"],
+    "order": 5,
+    "featured": true
+  },
   "apex": {
     "code": true,
     "title": "Apex",

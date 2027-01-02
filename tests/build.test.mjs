@@ -208,7 +208,7 @@ test('main falls back to projects.json when discovery finds no Pages repos', asy
     const outDir = await mkdtemp(path.join(tmpdir(), 'pp-'));
     const warnings = [];
     const projects = await main({ argv: [], env: { GITHUB_API_URL: s.url }, root: ROOT, outDir, log() {}, warn: (m) => warnings.push(m) });
-    assert.deepEqual(projects.map((p) => p.repo), ['Piano', 'Quintara', 'wearabouts', 'gustling']);
+    assert.deepEqual(projects.map((p) => p.repo), ['Piano', 'Quintara', 'wearabouts', 'gustling', 'kilovolt']);
     assert.ok(warnings.some((w) => /0 Pages repos/.test(w)));
   } finally { s.close(); }
 });
