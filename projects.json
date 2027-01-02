@@ -1,18 +1,35 @@
 {
   "Piano": {
     "title": "Piano61",
-    "tagline": "Learn piano step by step, and turn songs into keys.",
-    "description": "Offline 61-key piano, guided beginner lessons, and an on-device song-to-keys studio. Installable PWA.",
+    "tagline": "Learn piano one key at a time, and turn your songs into notes.",
+    "description": "61-key piano that teaches from Middle C up: note cards that name the exact key, Telugu and Carnatic songs, and a studio that turns your own recordings into lessons. Works offline.",
     "category": "Music",
     "accent": "#3ccf9e",
     "cover": "assets/projects/Piano/cover.webp",
-    "coverAlt": "Piano61 lesson screen with the Middle C key highlighted on a 61-key piano keyboard",
+    "coverAlt": "Piano61 teaching Ode to Joy, with the next key lit green on the keyboard",
     "screenshots": [
-      { "src": "assets/projects/Piano/songlab.webp", "alt": "Piano61 Song Lab showing a transcribed melody above the keyboard" },
-      { "src": "assets/projects/Piano/first-run.webp", "alt": "Piano61 first-run tour explaining how to find Middle C" }
+      { "src": "assets/projects/Piano/note-cards.webp", "alt": "The song Lambodara written as a yellow note card above a keyboard with every key named" },
+      { "src": "assets/projects/Piano/songlab.webp", "alt": "Song Lab, where a recording is uploaded and turned into a lesson" }
     ],
     "tags": ["music-education", "piano", "pwa", "react", "typescript", "web-audio"],
     "order": 1,
+    "featured": true
+  },
+  "bandshell": {
+    "title": "Bandshell",
+    "tagline": "A pocket band and orchestra. Play, layer, and save a song.",
+    "description": "31 recorded instruments from grand piano to tuba, plus drums, chords, a beat maker and a layered recorder. Free, installable, works offline.",
+    "category": "Music",
+    "accent": "#f0b45a",
+    "cover": "assets/projects/bandshell/cover.webp",
+    "coverAlt": "Bandshell with a violin chord held on the keyboard above beat, flute and cello layers",
+    "screenshots": [
+      { "src": "assets/projects/bandshell/sounds.webp", "alt": "Instrument list with keys, strings, woodwinds, brass, bells and guitars" },
+      { "src": "assets/projects/bandshell/beat.webp", "alt": "Beat maker with a rock beat on sixteen steps" },
+      { "src": "assets/projects/bandshell/chords.webp", "alt": "Chord strips for the key of C with the G chord played" }
+    ],
+    "tags": ["instruments", "orchestra", "drum-machine", "recorder", "pwa", "web-audio"],
+    "order": 2,
     "featured": true
   },
   "Quintara": {
@@ -28,7 +45,7 @@
       { "src": "assets/projects/Quintara/online-lobby.webp", "alt": "Quintara online lobby with Quick Match, Private Room and Join a Room panels" }
     ],
     "tags": ["board-game", "browser-game", "multiplayer", "pwa", "strategy-game"],
-    "order": 2,
+    "order": 3,
     "featured": false
   },
   "wearabouts": {
@@ -41,7 +58,7 @@
     "cover": "assets/projects/wearabouts/cover.webp",
     "coverAlt": "Wearabouts closet screen with an outfit on a 3D figure and the clothes panel beside it",
     "tags": ["ai", "fashion", "pwa", "wardrobe", "webgl"],
-    "order": 3
+    "order": 4
   },
   "gustling": {
     "title": "Gustling",
@@ -58,7 +75,7 @@
       { "src": "assets/projects/gustling/the-long-draught.webp", "alt": "Gustling chapter two level The Long Draught, with Pim gliding above high cloud, wind and an updraft" }
     ],
     "tags": ["browser-game", "webassembly", "webgl", "platformer", "pwa"],
-    "order": 4,
+    "order": 5,
     "featured": true
   },
   "kilovolt": {
@@ -76,7 +93,7 @@
       { "src": "assets/projects/kilovolt/cable-tunnel.webp", "alt": "Kilovolt stage Cable Tunnel seen from behind, facing a wall of switches" }
     ],
     "tags": ["browser-game", "webassembly", "webgl", "run-and-gun", "pwa"],
-    "order": 5,
+    "order": 6,
     "featured": true
   },
   "apex": {
@@ -91,6 +108,6 @@
     "title": "Dora the Explorer",
     "description": "A native macOS file explorer laid out like the one in Windows 11, in Swift 6 and AppKit, with no dependencies.",
     "category": "Mac app",
-    "order": 2
+    "order": 3
   }
 }
